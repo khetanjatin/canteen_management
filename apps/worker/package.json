@@ -1,0 +1,33 @@
+{
+  "name": "@gla-canteen/worker",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "node dist/index.js",
+    "build": "tsc -p tsconfig.build.json",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@gla-canteen/shared": "workspace:*",
+    "adm-zip": "^0.6.1",
+    "archiver": "^8.0.0",
+    "nodemailer": "^10.6.8",
+    "zod": "^4.3.5"
+  },
+  "devDependencies": {
+    "@types/archiver": "^8.0.0",
+    "@types/node": "^20.19.43",
+    "@types/nodemailer": "^8.0.2",
+    "eslint": "^9.39.5",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
+  }
+}

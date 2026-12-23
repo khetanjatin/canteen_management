@@ -1,0 +1,125 @@
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
+import {
+  Inter_400Regular,
+  Inter_500Medium,
+  Inter_600SemiBold,
+  useFonts,
+} from '@expo-google-fonts/inter';
+import { Slot, useRouter, useSegments } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { AppErrorBoundary, ErrorFallbackCard } from '@/components/error-boundary';
+import { ToastProvider } from '@/components/ui';
+import { getMobileConfig } from '@/lib/config';
+import { createMobileQueryClient } from '@/lib/query-client';
+import { resolveMobileRedirect } from '@/lib/routing';
+import { emitMobileUnauthorized } from '@/lib/supabase';
+import { useAppTheme } from '@/lib/theme';
+import { AuthProvider, useAuth } from '@/providers/auth-provider';
+import { ServerTimeProvider } from '@/providers/server-time-provider';
+import { VersionGateProvider } from '@/providers/version-gate-provider';
+
+export { AppErrorBoundary as ErrorBoundary } from '@/components/error-boundary';
+
+function AuthNavigationGate() {
+  const { status, profile } = useAuth();
+  const segments = useSegments();
+  const router = useRouter();
+  const theme = useAppTheme();
+
+  useEffect(() => {
+    const target = resolveMobileRedirect({
+      status,
+      role: profile?.role ?? null,
+      segments,
+    });
+    if (target) {
+      router.replace(target);
+    }
+  }, [profile?.role, router, segments, status]);
+
+  if (status === 'loading') {
+    return (
+      <View style={[styles.loaderRoot, { backgroundColor: theme.tokens.colors.background }]}>
+        <ActivityIndicator size="large" color={theme.tokens.colors.accent.solid} />
+      </View>
+    );
+  }
+
+  return <Slot />;
+}
+
+export default function RootLayout() {
+  useFonts({
+    Inter_400Regular,
+    Inter_500Medium,
+    Inter_600SemiBold,
+  });
+
+  const [queryClient] = useState(() => createMobileQueryClient(() => emitMobileUnauthorized()));
+  const [configError, setConfigError] = useState<Error | null>(() => {
+    try {
+      getMobileConfig();
+      return null;
+    } catch (err) {
+      return err instanceof Error ? err : new Error('Invalid mobile environment configuration');
+    }
+  });
+
+  const sheetWrapper = (node: React.ReactNode) =>
+    Platform.OS === 'web' ? node : <BottomSheetModalProvider>{node}</BottomSheetModalProvider>;
+
+  if (configError) {
+    return (
+      <GestureHandlerRootView style={styles.flex}>
+        <StatusBar style="dark" />
+        <ErrorFallbackCard
+          error={configError}
+          onRetry={() => {
+            try {
+              getMobileConfig();
+              setConfigError(null);
+            } catch (err) {
+              setConfigError(
+                err instanceof Error ? err : new Error('Invalid mobile environment configuration'),
+              );
+            }
+          }}
+        />
+      </GestureHandlerRootView>
+    );
+  }
+
+  return (
+    <GestureHandlerRootView style={styles.flex}>
+      <AppErrorBoundary>
+        <StatusBar style="dark" />
+        <QueryClientProvider client={queryClient}>
+          {sheetWrapper(
+            <ToastProvider>
+              <AuthProvider>
+                <VersionGateProvider>
+                  <ServerTimeProvider>
+                    <AuthNavigationGate />
+                  </ServerTimeProvider>
+                </VersionGateProvider>
+              </AuthProvider>
+            </ToastProvider>,
+          )}
+        </QueryClientProvider>
+      </AppErrorBoundary>
+    </GestureHandlerRootView>
+  );
+}
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  loaderRoot: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+});
