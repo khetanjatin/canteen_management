@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 
 import { MobileConfigError, resolveMobileConfig } from './env';
@@ -178,5 +180,89 @@ describe('role-based expo-router segment guards & global 401 handling', () => {
     const err401 = Object.assign(new Error('Unauthorized'), { status: 401 });
     qc.getQueryCache().config.onError?.(err401, {} as never);
     expect(onQuery401).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Play Console & mobile store build readiness', () => {
+  it('enforces API 36 target/compile SDK, AAB store output, light theme, and valid assets', () => {
+    const mobileRoot = path.resolve(__dirname, '..');
+    const appJson = JSON.parse(fs.readFileSync(path.join(mobileRoot, 'app.json'), 'utf8')) as {
+      expo: {
+        userInterfaceStyle: string;
+        primaryColor: string;
+        backgroundColor: string;
+        icon: string;
+        android: {
+          package: string;
+          versionCode: number;
+          adaptiveIcon: {
+            foregroundImage: string;
+            monochromeImage: string;
+            backgroundColor: string;
+          };
+          permissions: string[];
+          blockedPermissions: string[];
+        };
+        ios: {
+          bundleIdentifier: string;
+        };
+        web: {
+          favicon: string;
+        };
+        plugins: (string | [string, Record<string, unknown>])[];
+      };
+    };
+    const easJson = JSON.parse(fs.readFileSync(path.join(mobileRoot, 'eas.json'), 'utf8')) as {
+      build: {
+        production: {
+          distribution: string;
+          android: { buildType: string };
+          env?: { EXPO_PUBLIC_APP_ENV?: string };
+        };
+      };
+    };
+
+    const { expo } = appJson;
+    expect(expo.userInterfaceStyle).toBe('light');
+    expect(expo.primaryColor).toBe('#0F766E');
+    expect(expo.backgroundColor).toBe('#FFFFFF');
+    expect(expo.android.package).toBe('com.khetan.canteenstore');
+    expect(expo.android.versionCode).toBeGreaterThanOrEqual(1);
+    expect(expo.ios.bundleIdentifier).toBe('com.khetan.canteenstore');
+
+    const assetPaths = [
+      expo.icon,
+      expo.android.adaptiveIcon.foregroundImage,
+      expo.android.adaptiveIcon.monochromeImage,
+      expo.web.favicon,
+    ];
+    for (const rel of assetPaths) {
+      expect(fs.existsSync(path.join(mobileRoot, rel))).toBe(true);
+    }
+
+    const splashEntry = expo.plugins.find(
+      (p): p is [string, Record<string, unknown>] =>
+        Array.isArray(p) && p[0] === 'expo-splash-screen',
+    );
+    expect(splashEntry).toBeDefined();
+    expect(splashEntry?.[1].backgroundColor).toBe('#FFFFFF');
+    expect(fs.existsSync(path.join(mobileRoot, String(splashEntry?.[1].image)))).toBe(true);
+
+    const buildPropsEntry = expo.plugins.find(
+      (p): p is [string, { android?: Record<string, unknown> }] =>
+        Array.isArray(p) && p[0] === 'expo-build-properties',
+    );
+    expect(buildPropsEntry?.[1].android?.targetSdkVersion).toBeGreaterThanOrEqual(36);
+    expect(buildPropsEntry?.[1].android?.compileSdkVersion).toBeGreaterThanOrEqual(36);
+    expect(buildPropsEntry?.[1].android?.minSdkVersion).toBeGreaterThanOrEqual(24);
+    expect(buildPropsEntry?.[1].android?.enableMinifyInReleaseBuilds).toBe(true);
+
+    expect(expo.android.permissions).toEqual(['INTERNET', 'ACCESS_NETWORK_STATE']);
+    expect(expo.android.blockedPermissions).toContain('android.permission.CAMERA');
+    expect(expo.android.blockedPermissions).toContain('android.permission.RECORD_AUDIO');
+
+    expect(easJson.build.production.distribution).toBe('store');
+    expect(easJson.build.production.android.buildType).toBe('app-bundle');
+    expect(easJson.build.production.env?.EXPO_PUBLIC_APP_ENV).toBe('production');
   });
 });

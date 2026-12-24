@@ -11,6 +11,19 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     name: config.name ?? 'GLA Canteen',
     slug: config.slug ?? 'gla-canteen',
     version: config.version ?? '5.0.3',
+    android: {
+      ...config.android,
+      ...(isProductionProfile
+        ? {
+            blockedPermissions: Array.from(
+              new Set([
+                ...(config.android?.blockedPermissions ?? []),
+                'android.permission.SYSTEM_ALERT_WINDOW',
+              ]),
+            ),
+          }
+        : {}),
+    },
     ios: {
       ...config.ios,
       infoPlist: {
@@ -22,6 +35,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     },
     plugins: [
       ...existingPlugins,
+      './plugins/with-android-security.cjs',
       ['./plugins/with-no-cleartext-traffic.cjs', { enforceNoCleartext: isProductionProfile }],
     ],
     extra: {
