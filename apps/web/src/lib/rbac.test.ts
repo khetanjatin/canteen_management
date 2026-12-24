@@ -49,53 +49,48 @@ describe('RBAC profile-based route gating', () => {
     });
   });
 
-  it('rejects manager accounts on web dashboard and API routes', () => {
-    expect(evaluateRouteAccess('/', MANAGER)).toEqual({ action: 'redirect_unauthorized' });
-    expect(evaluateRouteAccess('/settings', MANAGER)).toEqual({
-      action: 'redirect_unauthorized',
-    });
-    expect(evaluateRouteAccess('/api/settings', MANAGER)).toEqual({
-      action: 'forbidden',
-      status: 403,
-    });
+  it('rejects manager and admin accounts on web dashboard and API routes', () => {
+    for (const nonSuperAdmin of [MANAGER, ADMIN]) {
+      expect(evaluateRouteAccess('/', nonSuperAdmin)).toEqual({
+        action: 'redirect_unauthorized',
+      });
+      expect(evaluateRouteAccess('/canteens', nonSuperAdmin)).toEqual({
+        action: 'redirect_unauthorized',
+      });
+      expect(evaluateRouteAccess('/sales', nonSuperAdmin)).toEqual({
+        action: 'redirect_unauthorized',
+      });
+      expect(evaluateRouteAccess('/settings', nonSuperAdmin)).toEqual({
+        action: 'redirect_unauthorized',
+      });
+      expect(evaluateRouteAccess('/users', nonSuperAdmin)).toEqual({
+        action: 'redirect_unauthorized',
+      });
+      expect(evaluateRouteAccess('/login', nonSuperAdmin)).toEqual({
+        action: 'redirect_unauthorized',
+      });
+      expect(evaluateRouteAccess('/api/sales', nonSuperAdmin)).toEqual({
+        action: 'forbidden',
+        status: 403,
+      });
+      expect(evaluateRouteAccess('/api/settings', nonSuperAdmin)).toEqual({
+        action: 'forbidden',
+        status: 403,
+      });
+      expect(evaluateRouteAccess('/api/users', nonSuperAdmin)).toEqual({
+        action: 'forbidden',
+        status: 403,
+      });
+      expect(evaluateRouteAccess('/api/backups', nonSuperAdmin)).toEqual({
+        action: 'forbidden',
+        status: 403,
+      });
+      expect(getVisibleNavRoutes(nonSuperAdmin.role)).toEqual([]);
+    }
   });
 
-  it('allows admin on dashboard views and canteens/catalog, but forbids Settings and Users routes', () => {
-    expect(evaluateRouteAccess('/', ADMIN)).toEqual({ action: 'allow' });
-    expect(evaluateRouteAccess('/canteens', ADMIN)).toEqual({ action: 'allow' });
-    expect(evaluateRouteAccess('/catalog', ADMIN)).toEqual({ action: 'allow' });
-    expect(evaluateRouteAccess('/sales', ADMIN)).toEqual({ action: 'allow' });
-    expect(evaluateRouteAccess('/settings', ADMIN)).toEqual({ action: 'redirect_unauthorized' });
-    expect(evaluateRouteAccess('/users', ADMIN)).toEqual({ action: 'redirect_unauthorized' });
-    expect(evaluateRouteAccess('/backups', ADMIN)).toEqual({ action: 'redirect_unauthorized' });
-    expect(evaluateRouteAccess('/audit', ADMIN)).toEqual({ action: 'redirect_unauthorized' });
-    expect(evaluateRouteAccess('/api/audit', ADMIN)).toEqual({
-      action: 'forbidden',
-      status: 403,
-    });
-    expect(evaluateRouteAccess('/api/settings', ADMIN)).toEqual({
-      action: 'forbidden',
-      status: 403,
-    });
-    expect(evaluateRouteAccess('/api/users', ADMIN)).toEqual({
-      action: 'forbidden',
-      status: 403,
-    });
-    expect(evaluateRouteAccess('/api/backups', ADMIN)).toEqual({
-      action: 'forbidden',
-      status: 403,
-    });
-    expect(evaluateRouteAccess('/api/backups/clear-all', ADMIN)).toEqual({
-      action: 'forbidden',
-      status: 403,
-    });
-    expect(evaluateRouteAccess('/api/settings/test-email', ADMIN)).toEqual({
-      action: 'forbidden',
-      status: 403,
-    });
-  });
-
-  it('allows super_admin everywhere and hides Settings/Users/Backups from admin sidebar nav', () => {
+  it('allows super_admin everywhere and shows full web nav routes', () => {
+    expect(evaluateRouteAccess('/', SUPER_ADMIN)).toEqual({ action: 'allow' });
     expect(evaluateRouteAccess('/settings', SUPER_ADMIN)).toEqual({ action: 'allow' });
     expect(evaluateRouteAccess('/users', SUPER_ADMIN)).toEqual({ action: 'allow' });
     expect(evaluateRouteAccess('/backups', SUPER_ADMIN)).toEqual({ action: 'allow' });
@@ -104,14 +99,9 @@ describe('RBAC profile-based route gating', () => {
     expect(evaluateRouteAccess('/api/backups', SUPER_ADMIN)).toEqual({ action: 'allow' });
     expect(evaluateRouteAccess('/login', SUPER_ADMIN)).toEqual({ action: 'redirect_home' });
 
-    const adminHrefs = getVisibleNavRoutes('admin').map((r) => r.href);
     const superAdminHrefs = getVisibleNavRoutes('super_admin').map((r) => r.href);
-    expect(adminHrefs).not.toContain('/settings');
-    expect(adminHrefs).not.toContain('/users');
-    expect(adminHrefs).not.toContain('/backups');
-    expect(adminHrefs).not.toContain('/audit');
-    expect(adminHrefs).toContain('/canteens');
-    expect(adminHrefs).toContain('/catalog');
+    expect(superAdminHrefs).toContain('/canteens');
+    expect(superAdminHrefs).toContain('/catalog');
     expect(superAdminHrefs).toContain('/settings');
     expect(superAdminHrefs).toContain('/users');
     expect(superAdminHrefs).toContain('/backups');

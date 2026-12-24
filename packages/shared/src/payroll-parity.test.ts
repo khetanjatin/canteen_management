@@ -17,7 +17,6 @@ const SUPABASE_SERVICE_ROLE_KEY =
   process.env.SUPABASE_SERVICE_ROLE_KEY ??
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImV4cCI6MTk4MzgxMjk5Nn0.EGIM96RAZx35lJzdJsyH-qQwv8Hdp7fsn3W0YpN81IU';
 
-const SUB1_CANTEEN_ID = '10000000-0000-0000-0000-000000000002';
 const SICK_LEAVE_ID = '50000000-0000-0000-0000-000000000002';
 const UNPAID_LEAVE_ID = '50000000-0000-0000-0000-000000000003';
 const TARGET_MONTH = '2026-09-01'; // 30-day month cleanly isolated from seed/other tests
@@ -155,6 +154,7 @@ describe.runIf(supabaseUp)('TS vs SQL payroll parity (single source of truth)', 
 
   let actorUserId: string | null = null;
   let actorJwt = '';
+  let testCanteenId: string | null = null;
   let runId: string | null = null;
   const createdStaffIds: string[] = [];
   let statutoryRules: PayrollStatutoryRuleInput[] = [];
@@ -163,6 +163,23 @@ describe.runIf(supabaseUp)('TS vs SQL payroll parity (single source of truth)', 
     const email = `parity_${Date.now()}@users.glacanteen.local`;
     const password = 'ParityPassword123!';
     const username = `parity_${Date.now()}`;
+
+    const { data: canteenRow, error: canteenErr } = await service
+      .from('canteens')
+      .insert({
+        name: `Parity Test Canteen ${Date.now()}`,
+        type: 'sub',
+        location: 'Test Block',
+        contact_number: '0000000000',
+        track_stock: true,
+        is_active: true,
+      })
+      .select('id')
+      .single();
+    if (canteenErr || !canteenRow) {
+      throw new Error(`Failed to create parity canteen: ${canteenErr?.message}`);
+    }
+    testCanteenId = canteenRow.id;
 
     const { data: authCreated, error: authErr } = await service.auth.admin.createUser({
       email,
@@ -206,7 +223,7 @@ describe.runIf(supabaseUp)('TS vs SQL payroll parity (single source of truth)', 
         .insert({
           employee_code: fx.employeeCode,
           name: fx.name,
-          canteen_id: SUB1_CANTEEN_ID,
+          canteen_id: testCanteenId!,
           joined_on: fx.joinedOn,
           left_on: fx.leftOn,
         })
@@ -261,7 +278,7 @@ describe.runIf(supabaseUp)('TS vs SQL payroll parity (single source of truth)', 
           const dd = String(dayCursor++).padStart(2, '0');
           attRows.push({
             staff_id: staffRow.id,
-            canteen_id: SUB1_CANTEEN_ID,
+            canteen_id: testCanteenId!,
             business_date: `2026-09-${dd}`,
             status,
             leave_type_id: leaveTypeId,
@@ -300,6 +317,9 @@ describe.runIf(supabaseUp)('TS vs SQL payroll parity (single source of truth)', 
       await service.from('salary_structures').delete().in('staff_id', createdStaffIds);
       await service.from('staff').delete().in('id', createdStaffIds);
     }
+    if (testCanteenId) {
+      await service.from('canteens').delete().eq('id', testCanteenId);
+    }
     if (actorUserId) {
       await service.auth.admin.deleteUser(actorUserId);
     }
@@ -317,7 +337,7 @@ describe.runIf(supabaseUp)('TS vs SQL payroll parity (single source of truth)', 
         },
         body: JSON.stringify({
           p_month: TARGET_MONTH,
-          p_canteen_id: SUB1_CANTEEN_ID,
+          p_canteen_id: testCanteenId,
         }),
       });
       if (!res.ok) {

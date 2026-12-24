@@ -10,5 +10,11 @@ export default async function CanteenSuppliesPage({
 }) {
   const { id } = await params;
   const initialData = await loadSuppliesPageData(await searchParams, id);
-  return <SuppliesWorkspacePanel initialData={initialData} routeMode="per_canteen" />;
+  return (
+    <SuppliesWorkspacePanel
+      key={initialData.canteen.id}
+      initialData={initialData}
+      routeMode="per_canteen"
+    />
+  );
 }

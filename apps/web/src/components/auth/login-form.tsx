@@ -71,8 +71,7 @@ export function LoginForm({ nextPath }: { nextPath: string }) {
           </div>
         </div>
         <CardDescription className="pt-1">
-          Sign in with your assigned username and password. Contact a super admin for account setup
-          or password resets.
+          Super Admin portal. Sign in with your super_admin username and password.
         </CardDescription>
       </CardHeader>
       <CardContent className="pt-5">

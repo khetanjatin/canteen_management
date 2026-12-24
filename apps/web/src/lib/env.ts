@@ -27,3 +27,8 @@ export function getServerSettingsEnv(): ServerSettingsEnv {
     encryptionKey: process.env.APP_SETTINGS_ENCRYPTION_KEY?.trim() ?? '',
   };
 }
+
+export function getOptionalServiceRoleKey(): string | null {
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  return key ? key : null;
+}

@@ -1,6 +1,7 @@
 import { PackagePlus } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
-import { StyleSheet } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { AdminCanteenPill } from '@/components/admin/admin-canteen-selector';
 import { AccountHeaderButton } from '@/components/layout/mobile-headers';
 import { SupplyCard } from '@/components/manager/supply-card';
 import { SupplyFormModal } from '@/components/manager/supply-form-modal';
@@ -24,14 +25,17 @@ import {
 } from '@/hooks/use-manager-queries';
 import { mergeAllItemsWithStock } from '@/lib/manager-helpers';
 import { formatDisplayDate, useAppTheme } from '@/lib/theme';
+import { useAdminCanteen } from '@/providers/admin-canteen-provider';
 import { useAuth } from '@/providers/auth-provider';
 import { useServerTime } from '@/providers/server-time-provider';
 
 export default function ManagerSuppliesScreen() {
   const theme = useAppTheme();
   const { profile } = useAuth();
+  const { selectedCanteenId, selectedCanteen, canSwitchCanteen, refetchCanteens } =
+    useAdminCanteen();
   const serverTime = useServerTime();
-  const canteenId = profile?.canteen_id;
+  const canteenId = profile?.canteen_id ?? selectedCanteenId;
 
   const canteenQuery = useCanteenByIdQuery(canteenId);
   const allCanteensQuery = useCanteensQuery();
@@ -60,7 +64,7 @@ export default function ManagerSuppliesScreen() {
     [thresholdsQuery.data, serverTime.timezone, serverTime.cutoff],
   );
 
-  const canteen = canteenQuery.data;
+  const canteen = selectedCanteen ?? canteenQuery.data;
   const locked = Boolean(canteen?.is_locked);
 
   const stockItems = useMemo(
@@ -85,6 +89,7 @@ export default function ManagerSuppliesScreen() {
   );
 
   function handleRefresh() {
+    void refetchCanteens();
     void canteenQuery.refetch();
     void stockQuery.refetch();
     void suppliesQuery.refetch();
@@ -94,7 +99,12 @@ export default function ManagerSuppliesScreen() {
     <Screen
       collapsingTitle="Supplies"
       collapsingSubtitle={`${canteen?.name ?? 'Canteen'} • ${formatDisplayDate(serverTime.businessDate)}`}
-      headerRight={<AccountHeaderButton group="manager" />}
+      headerRight={
+        <View style={styles.headerRight}>
+          {canSwitchCanteen ? <AdminCanteenPill /> : null}
+          <AccountHeaderButton group="manager" />
+        </View>
+      }
       refreshing={suppliesQuery.isFetching || stockQuery.isFetching}
       onRefresh={handleRefresh}
       footer={
@@ -155,6 +165,7 @@ export default function ManagerSuppliesScreen() {
       )}
 
       <SupplyFormModal
+        key={canteen?.id ?? 'none'}
         visible={formOpen}
         toCanteen={canteen}
         canteens={allCanteensQuery.data ?? []}
@@ -166,5 +177,6 @@ export default function ManagerSuppliesScreen() {
 }
 
 const styles = StyleSheet.create({
+  headerRight: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   footerText: { textAlign: 'center', paddingVertical: 4 },
 });

@@ -7,5 +7,11 @@ export default async function SuppliesPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const initialData = await loadSuppliesPageData(await searchParams);
-  return <SuppliesWorkspacePanel initialData={initialData} routeMode="flat" />;
+  return (
+    <SuppliesWorkspacePanel
+      key={initialData.canteen.id}
+      initialData={initialData}
+      routeMode="flat"
+    />
+  );
 }

@@ -2,9 +2,10 @@ import { NextResponse } from 'next/server';
 import { ChangePasswordSchema, changeOwnPassword } from '@gla-canteen/shared';
 import { requireApiRole } from '@/lib/auth/server';
 import { getPublicSupabaseEnv } from '@/lib/env';
+import { WEB_PORTAL_ROLES } from '@/lib/rbac';
 
 export async function POST(request: Request) {
-  const auth = await requireApiRole(['manager', 'admin', 'super_admin'], '/account');
+  const auth = await requireApiRole(WEB_PORTAL_ROLES, '/account');
   if (!auth.ok) {
     return auth.response;
   }

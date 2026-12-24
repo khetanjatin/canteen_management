@@ -1709,6 +1709,7 @@ export type Database = {
         Returns: Json;
       };
       business_date_of: { Args: { ts?: string }; Returns: string };
+      can_access_canteen: { Args: { p_canteen_id: string }; Returns: boolean };
       complete_worker_job_lock: {
         Args: { p_job_name: string; p_slot: string; p_status?: string };
         Returns: undefined;

@@ -7,5 +7,7 @@ export default async function StockPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const initialData = await loadStockPageData(await searchParams);
-  return <StockWorkspacePanel initialData={initialData} routeMode="flat" />;
+  return (
+    <StockWorkspacePanel key={initialData.canteen.id} initialData={initialData} routeMode="flat" />
+  );
 }

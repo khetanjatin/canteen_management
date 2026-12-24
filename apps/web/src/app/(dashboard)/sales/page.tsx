@@ -7,5 +7,7 @@ export default async function SalesPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const initialData = await loadSalesPageData(await searchParams);
-  return <SalesWorkspacePanel initialData={initialData} routeMode="flat" />;
+  return (
+    <SalesWorkspacePanel key={initialData.canteen.id} initialData={initialData} routeMode="flat" />
+  );
 }

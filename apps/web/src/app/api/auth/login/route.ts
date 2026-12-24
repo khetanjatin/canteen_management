@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { LoginWithUsernameSchema, loginWithUsername } from '@gla-canteen/shared';
 import { getPublicSupabaseEnv } from '@/lib/env';
 import { getBasePath, sanitizeRedirectTarget, withBasePath } from '@/lib/paths';
+import { WEB_PORTAL_ROLES } from '@/lib/rbac';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 
 export async function POST(request: Request) {
@@ -24,6 +25,13 @@ export async function POST(request: Request) {
       },
       parsed.data,
     );
+
+    if (!WEB_PORTAL_ROLES.includes(result.user.role)) {
+      return NextResponse.json(
+        { error: 'Only super_admin accounts can sign in to the web portal.' },
+        { status: 403 },
+      );
+    }
 
     const supabase = await createSupabaseServerClient();
     const { error: sessionError } = await supabase.auth.setSession({

@@ -45,7 +45,7 @@ export const NAV_GROUP_ORDER: readonly NavGroup[] = [
   'System',
 ];
 
-export const WEB_PORTAL_ROLES: readonly UserRole[] = ['admin', 'super_admin'];
+export const WEB_PORTAL_ROLES: readonly UserRole[] = ['super_admin'];
 
 export const NAV_ROUTES: readonly NavRouteItem[] = [
   {

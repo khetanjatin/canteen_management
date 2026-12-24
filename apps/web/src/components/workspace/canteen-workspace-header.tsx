@@ -1,5 +1,6 @@
 'use client';
 
+import { useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Boxes, Building2, CalendarClock, ReceiptIndianRupee, Truck, Users } from 'lucide-react';
@@ -27,12 +28,23 @@ export function CanteenWorkspaceHeader({
   baseRouteMode: 'per_canteen' | 'flat';
 }) {
   const router = useRouter();
+  const [isPending, startTransition] = useTransition();
+  const [pendingCanteenId, setPendingCanteenId] = useState<string | null>(null);
 
   function sectionHref(canteenId: string, section: WorkspaceSection): string {
     return baseRouteMode === 'per_canteen'
       ? `/canteens/${canteenId}/${section}`
       : `/${section}?canteenId=${canteenId}`;
   }
+
+  function handleCanteenChange(nextCanteenId: string) {
+    setPendingCanteenId(nextCanteenId);
+    startTransition(() => {
+      router.push(sectionHref(nextCanteenId, activeSection));
+    });
+  }
+
+  const displayedCanteenId = isPending && pendingCanteenId ? pendingCanteenId : canteen.id;
 
   const formattedDate = formatDisplayDate(clock.businessDate) || clock.businessDate;
 
@@ -72,8 +84,9 @@ export function CanteenWorkspaceHeader({
             <div className="w-52">
               <Select
                 id="workspace_canteen_select"
-                value={canteen.id}
-                onChange={(e) => router.push(sectionHref(e.target.value, activeSection))}
+                value={displayedCanteenId}
+                disabled={isPending}
+                onChange={(e) => handleCanteenChange(e.target.value)}
               >
                 {canteens.map((c) => (
                   <option key={c.id} value={c.id}>

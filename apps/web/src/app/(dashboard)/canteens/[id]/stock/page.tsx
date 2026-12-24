@@ -10,5 +10,11 @@ export default async function CanteenStockPage({
 }) {
   const { id } = await params;
   const initialData = await loadStockPageData(await searchParams, id);
-  return <StockWorkspacePanel initialData={initialData} routeMode="per_canteen" />;
+  return (
+    <StockWorkspacePanel
+      key={initialData.canteen.id}
+      initialData={initialData}
+      routeMode="per_canteen"
+    />
+  );
 }

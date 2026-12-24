@@ -28,7 +28,7 @@ export function CanteenPickerSheet({
       open={open}
       onClose={onClose}
       title="Select Canteen"
-      subtitle="Switch active canteen for Sales, Stock, Supplies & Attendance"
+      subtitle="Choose active canteen"
       snapPoints={PICKER_SNAP_POINTS}
     >
       <View style={styles.sheetList}>

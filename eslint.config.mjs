@@ -30,6 +30,24 @@ export const baseConfig = tseslint.config(
   {
     rules: sharedRules,
   },
+  {
+    files: ['scripts/**/*.mjs', '*.config.mjs', '**/*.cjs', '**/*.config.js'],
+    languageOptions: {
+      globals: {
+        Buffer: 'readonly',
+        __dirname: 'readonly',
+        __filename: 'readonly',
+        console: 'readonly',
+        exports: 'writable',
+        module: 'writable',
+        process: 'readonly',
+        require: 'readonly',
+      },
+    },
+    rules: {
+      '@typescript-eslint/no-require-imports': 'off',
+    },
+  },
   eslintConfigPrettier,
 );
 

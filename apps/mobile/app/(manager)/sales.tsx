@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { AdminCanteenPill } from '@/components/admin/admin-canteen-selector';
 import { AccountHeaderButton } from '@/components/layout/mobile-headers';
 import { SaleDayDetail } from '@/components/manager/sale-day-detail';
 import { SaleEditorModal } from '@/components/manager/sale-editor-modal';
@@ -29,13 +30,16 @@ import {
   shiftIsoDate,
 } from '@/lib/manager-helpers';
 import { formatDisplayDate, formatInrMoney } from '@/lib/theme';
+import { useAdminCanteen } from '@/providers/admin-canteen-provider';
 import { useAuth } from '@/providers/auth-provider';
 import { useServerTime } from '@/providers/server-time-provider';
 
 export default function ManagerSalesScreen() {
   const { profile, refreshProfile } = useAuth();
+  const { selectedCanteenId, selectedCanteen, canSwitchCanteen, refetchCanteens } =
+    useAdminCanteen();
   const serverTime = useServerTime();
-  const canteenId = profile?.canteen_id;
+  const canteenId = profile?.canteen_id ?? selectedCanteenId;
 
   const canteenQuery = useCanteenByIdQuery(canteenId);
   const thresholdsQuery = useOperationalThresholdsQuery();
@@ -63,7 +67,7 @@ export default function ManagerSalesScreen() {
     [thresholdsQuery.data, serverTime.timezone, serverTime.cutoff],
   );
 
-  const canteen = canteenQuery.data;
+  const canteen = selectedCanteen ?? canteenQuery.data;
 
   const stockItems = useMemo(
     () =>
@@ -91,6 +95,7 @@ export default function ManagerSalesScreen() {
 
   function handleRefresh() {
     void refreshProfile();
+    void refetchCanteens();
     void canteenQuery.refetch();
     void stockQuery.refetch();
     void salesQuery.refetch();
@@ -103,7 +108,12 @@ export default function ManagerSalesScreen() {
       collapsingSubtitle={
         canteen ? `${canteen.name} • ${formatDisplayDate(todayDate)}` : formatDisplayDate(todayDate)
       }
-      headerRight={<AccountHeaderButton group="manager" />}
+      headerRight={
+        <View style={styles.headerRight}>
+          {canSwitchCanteen ? <AdminCanteenPill /> : null}
+          <AccountHeaderButton group="manager" />
+        </View>
+      }
       refreshing={salesQuery.isFetching || stockQuery.isFetching}
       onRefresh={handleRefresh}
       footer={
@@ -204,6 +214,7 @@ export default function ManagerSalesScreen() {
 }
 
 const styles = StyleSheet.create({
+  headerRight: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   summaryCard: { gap: 12 },
   rowBetween: {
     flexDirection: 'row',

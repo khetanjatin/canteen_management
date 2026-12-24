@@ -2,6 +2,7 @@ import { FlashList } from '@shopify/flash-list';
 import { Package } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { RefreshControl, StyleSheet, View } from 'react-native';
+import { AdminCanteenPill } from '@/components/admin/admin-canteen-selector';
 import { AccountHeaderButton, TabHeader } from '@/components/layout/mobile-headers';
 import { ItemMonthlySuppliesModal } from '@/components/manager/item-monthly-supplies-modal';
 import { StockFilterHeader, StockItemCard } from '@/components/manager/stock-filter-header';
@@ -20,14 +21,17 @@ import {
   type ManagerStockRow,
 } from '@/lib/manager-helpers';
 import { useAppTheme } from '@/lib/theme';
+import { useAdminCanteen } from '@/providers/admin-canteen-provider';
 import { useAuth } from '@/providers/auth-provider';
 import { useServerTime } from '@/providers/server-time-provider';
 
 export default function ManagerStockScreen() {
   const theme = useAppTheme();
   const { profile } = useAuth();
+  const { selectedCanteenId, selectedCanteen, canSwitchCanteen, refetchCanteens } =
+    useAdminCanteen();
   const serverTime = useServerTime();
-  const canteenId = profile?.canteen_id;
+  const canteenId = profile?.canteen_id ?? selectedCanteenId;
 
   const canteenQuery = useCanteenByIdQuery(canteenId);
   const allCanteensQuery = useCanteensQuery();
@@ -60,6 +64,8 @@ export default function ManagerStockScreen() {
     () => buildDateChoicesFromServer(serverTime.businessDate, 30),
     [serverTime.businessDate],
   );
+  const activeCanteen = selectedCanteen ?? canteenQuery.data;
+
   const mergedRows = useMemo(
     () =>
       mergeAllItemsWithStock({
@@ -67,15 +73,9 @@ export default function ManagerStockScreen() {
         stockRows: stockQuery.data ?? [],
         historyRows: historyQuery.data ?? [],
         thresholds,
-        trackStock: canteenQuery.data?.track_stock ?? true,
+        trackStock: activeCanteen?.track_stock ?? true,
       }),
-    [
-      catalogQuery.data,
-      stockQuery.data,
-      historyQuery.data,
-      thresholds,
-      canteenQuery.data?.track_stock,
-    ],
+    [catalogQuery.data, stockQuery.data, historyQuery.data, thresholds, activeCanteen?.track_stock],
   );
   const categoryOptions = useMemo(() => {
     const names = Array.from(new Set(mergedRows.map((r) => r.category_name))).sort();
@@ -100,6 +100,7 @@ export default function ManagerStockScreen() {
   );
 
   function handleRefresh() {
+    void refetchCanteens();
     void canteenQuery.refetch();
     void catalogQuery.refetch();
     void stockQuery.refetch();
@@ -114,8 +115,13 @@ export default function ManagerStockScreen() {
       header={
         <TabHeader
           title="Stock"
-          subtitle={`${canteenQuery.data?.name ?? 'Canteen'} • ${canteenQuery.data?.track_stock === false ? 'Main Canteen (Untracked)' : `${alertCount} low/critical`}`}
-          right={<AccountHeaderButton group="manager" />}
+          subtitle={`${activeCanteen?.name ?? 'Canteen'} • ${activeCanteen?.track_stock === false ? 'Main Canteen (Untracked)' : `${alertCount} low/critical`}`}
+          right={
+            <View style={styles.headerRight}>
+              {canSwitchCanteen ? <AdminCanteenPill /> : null}
+              <AccountHeaderButton group="manager" />
+            </View>
+          }
         />
       }
     >
@@ -134,8 +140,8 @@ export default function ManagerStockScreen() {
         ListHeaderComponent={
           <StockFilterHeader
             banner={
-              canteenQuery.data?.is_locked ? (
-                <LockBanner reason={canteenQuery.data.lock_reason} />
+              activeCanteen?.is_locked ? (
+                <LockBanner reason={activeCanteen.lock_reason} />
               ) : undefined
             }
             search={search}
@@ -210,6 +216,7 @@ export default function ManagerStockScreen() {
 }
 
 const styles = StyleSheet.create({
+  headerRight: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   listContent: { padding: 16, paddingBottom: 32 },
   footerBlock: { marginTop: 8 },
 });
