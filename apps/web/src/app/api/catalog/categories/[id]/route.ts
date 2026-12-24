@@ -26,7 +26,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   }
 
   const { name, description, stock_mode, is_active } = parsed.data;
-  const { data, error } = await auth.supabase.rpc('upsert_category', {
+  const { data, error } = await auth.db.rpc('upsert_category', {
     p_id: id,
     p_name: name,
     p_description: description ?? undefined,

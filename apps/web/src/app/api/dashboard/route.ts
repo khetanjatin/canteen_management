@@ -10,7 +10,7 @@ export async function GET() {
   }
 
   try {
-    const data = await loadHomeDashboardData(auth.supabase);
+    const data = await loadHomeDashboardData(auth.db);
     return NextResponse.json(data);
   } catch (err) {
     return NextResponse.json(

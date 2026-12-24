@@ -110,16 +110,20 @@ describe('@gla-canteen/shared auth helpers', () => {
       });
 
     const loginRes = await loginWithUsername(
-      { supabaseUrl: 'http://127.0.0.1:54321', anonKey: 'anon', fetchImpl: fetchMock },
+      { apiUrl: 'http://127.0.0.1:3000', fetchImpl: fetchMock },
       { username: 'MGR1', password: 'password123' },
     );
     expect(loginRes.user.username).toBe('mgr1');
     expect('email' in loginRes.user).toBe(false);
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      'http://127.0.0.1:3000/api/mobile/auth/login',
+      expect.objectContaining({ method: 'POST' }),
+    );
 
     const createRes = await createUserAccount(
       {
-        supabaseUrl: 'http://127.0.0.1:54321',
-        anonKey: 'anon',
+        apiUrl: 'http://127.0.0.1:3000',
         accessToken: 'tok',
         fetchImpl: fetchMock,
       },
@@ -135,8 +139,7 @@ describe('@gla-canteen/shared auth helpers', () => {
 
     const changeRes = await changeOwnPassword(
       {
-        supabaseUrl: 'http://127.0.0.1:54321',
-        anonKey: 'anon',
+        apiUrl: 'http://127.0.0.1:3000',
         accessToken: 'tok',
         fetchImpl: fetchMock,
       },
@@ -146,8 +149,7 @@ describe('@gla-canteen/shared auth helpers', () => {
 
     const resetRes = await adminResetUserPassword(
       {
-        supabaseUrl: 'http://127.0.0.1:54321',
-        anonKey: 'anon',
+        apiUrl: 'http://127.0.0.1:3000',
         accessToken: 'tok',
         fetchImpl: fetchMock,
       },

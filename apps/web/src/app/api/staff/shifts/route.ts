@@ -18,7 +18,7 @@ export async function POST(request: Request) {
   }
 
   const d = parsed.data;
-  const { data, error } = await auth.supabase.rpc('upsert_shift', {
+  const { data, error } = await auth.db.rpc('upsert_shift', {
     p_name: d.name,
     p_start_time: d.start_time,
     p_end_time: d.end_time,

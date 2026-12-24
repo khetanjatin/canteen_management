@@ -2,7 +2,7 @@ import { createContext, useContext, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { businessDate, ServerTimeResponseSchema } from '@gla-canteen/shared';
 import { mobileQueryKeys } from '@/lib/query-client';
-import { getMobileSupabaseClient } from '@/lib/supabase';
+import { getMobileApiClient } from '@/lib/api-client';
 import { useAuth } from './auth-provider';
 
 export interface ServerTimeContextValue {
@@ -26,8 +26,8 @@ export function ServerTimeProvider({ children }: { children: ReactNode }) {
     staleTime: 60_000,
     refetchInterval: 5 * 60_000,
     queryFn: async () => {
-      const supabase = getMobileSupabaseClient();
-      const { data, error } = await supabase.rpc('get_server_time');
+      const api = getMobileApiClient();
+      const { data, error } = await api.rpc('get_server_time');
       if (error) {
         throw error;
       }

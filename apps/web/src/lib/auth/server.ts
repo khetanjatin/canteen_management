@@ -1,42 +1,22 @@
 import { cache } from 'react';
+import { getActiveProfileByIdPg, getPgPool } from '@gla-canteen/db';
+import type { UserRole } from '@gla-canteen/shared';
 import { redirect } from 'next/navigation';
 import { NextResponse } from 'next/server';
-import type { UserRole } from '@gla-canteen/shared';
-import type { ActiveProfileIdentity } from '@/lib/rbac';
-import { WEB_PORTAL_ROLES } from '@/lib/rbac';
+import {
+  createServerDbClient,
+  getServerSessionIdentity,
+  type ServerDbClient,
+} from '@/lib/db/server';
+import { getDatabaseUrl } from '@/lib/env';
 import { buildLoginRedirectPath, getBasePath, withBasePath } from '@/lib/paths';
-import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { WEB_PORTAL_ROLES, type ActiveProfileIdentity } from '@/lib/rbac';
 
-export async function fetchActiveProfile(
-  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+export async function fetchActiveProfileForUserId(
+  userId: string,
 ): Promise<ActiveProfileIdentity | null> {
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return null;
-  }
-
-  const { data: profile, error: profileError } = await supabase
-    .from('profiles')
-    .select('id, username, name, role, canteen_id, is_active')
-    .eq('id', user.id)
-    .single();
-
-  if (profileError || !profile || !profile.is_active) {
-    return null;
-  }
-
-  return {
-    id: profile.id,
-    username: profile.username,
-    name: profile.name,
-    role: profile.role,
-    canteen_id: profile.canteen_id,
-    is_active: profile.is_active,
-  };
+  const pool = getPgPool(getDatabaseUrl());
+  return getActiveProfileByIdPg(pool, userId);
 }
 
 /**
@@ -45,8 +25,11 @@ export async function fetchActiveProfile(
  * do not refetch profiles.
  */
 export const getCachedSessionProfile = cache(async (): Promise<ActiveProfileIdentity | null> => {
-  const supabase = await createSupabaseServerClient();
-  return fetchActiveProfile(supabase);
+  const identity = await getServerSessionIdentity();
+  if (!identity) {
+    return null;
+  }
+  return fetchActiveProfileForUserId(identity.userId);
 });
 
 export async function requireSessionProfile(
@@ -66,7 +49,7 @@ export async function requireSessionProfile(
 export type ApiRoleResult =
   | {
       ok: true;
-      supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>;
+      db: ServerDbClient;
       profile: ActiveProfileIdentity;
       accessToken: string;
     }
@@ -79,11 +62,11 @@ export async function requireApiRole(
   allowedRoles: readonly UserRole[] = WEB_PORTAL_ROLES,
   returnToPath: string = '/',
 ): Promise<ApiRoleResult> {
-  const supabase = await createSupabaseServerClient();
-  const profile = await fetchActiveProfile(supabase);
+  const identity = await getServerSessionIdentity();
+  const profile = identity ? await fetchActiveProfileForUserId(identity.userId) : null;
   const loginUrl = buildLoginRedirectPath(returnToPath, getBasePath(), true);
 
-  if (!profile) {
+  if (!identity || !profile) {
     return {
       ok: false,
       response: NextResponse.json(
@@ -109,14 +92,11 @@ export async function requireApiRole(
     };
   }
 
-  const {
-    data: { session },
-  } = await supabase.auth.getSession();
-
+  const db = await createServerDbClient(profile.id);
   return {
     ok: true,
-    supabase,
+    db,
     profile,
-    accessToken: session?.access_token ?? '',
+    accessToken: identity.accessToken,
   };
 }

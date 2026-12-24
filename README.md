@@ -1,20 +1,23 @@
 # GLA Canteen v2
 
-Internal canteen Inventory, Supply, Sales, and Staff management system monorepo.
+Internal canteen Inventory, Supply, Sales, and Staff management system monorepo backed by **standalone PostgreSQL**.
 
 See [PROJECT_BRIEF.md](./PROJECT_BRIEF.md) for architecture, roles, business rules, and non-negotiables.
 
 ## Workspace Structure
 
-- `apps/web` — Next.js (App Router) admin website with Tailwind CSS and shadcn/ui
+- `apps/web` — Next.js (App Router) admin website + `/api/mobile/*` REST/RPC gateway over PostgreSQL
 - `apps/mobile` — Expo (React Native + `expo-router`) mobile app for managers and admins
-- `apps/worker` — Node 20 background worker service (`tsx`, Vitest) for scheduler, backups, and email
-- `packages/shared` — Shared TypeScript types, Zod schemas, business-date utilities, and API client (built with `tsup`, tested with Vitest)
+- `apps/worker` — Node 20 background worker service (`tsx`, Vitest) for scheduler, local disk backups, and email
+- `packages/shared` — Platform-neutral TypeScript types, Zod schemas, business-date utilities, payroll engine, and query descriptors
+- `packages/db` — Standalone PostgreSQL client (`pg`), scrypt password hashing, HS256 JWT auth, and RLS transaction wrapper
+- `db/` — Pure PostgreSQL migrations (`db/migrations/`), seed data (`db/seed.sql`), and SQL test suite (`db/tests/`)
 
 ## Prerequisites
 
 - **Node.js:** `>= 20.0.0` (Node 20 LTS or newer)
 - **pnpm:** `>= 10.0.0` (`corepack enable` or `npm install -g pnpm`)
+- **PostgreSQL:** PostgreSQL 15+ (tested on PostgreSQL 18)
 
 ## Setup
 
@@ -27,15 +30,20 @@ See [PROJECT_BRIEF.md](./PROJECT_BRIEF.md) for architecture, roles, business rul
 2. Create local environment files from the examples (do not commit real secrets):
 
    ```bash
+   cp .env.example .env
    cp apps/web/.env.example apps/web/.env.local
    cp apps/mobile/.env.example apps/mobile/.env
    cp apps/worker/.env.example apps/worker/.env
    ```
 
-3. Build shared packages and verify the workspace:
+   Set `DATABASE_URL` (pointing to your PostgreSQL database) and a strong `AUTH_JWT_SECRET` (at least 32 characters; must match between `apps/web` and `apps/worker`).
+
+3. Build packages, run PostgreSQL migrations/seed, and verify the workspace:
 
    ```bash
    pnpm build
+   pnpm db:reset
+   pnpm seed:dev
    pnpm typecheck
    pnpm lint
    pnpm test
@@ -47,6 +55,8 @@ Run across all workspaces via Turborepo:
 
 - `pnpm dev` — Start development servers/watchers
 - `pnpm build` — Build all packages and apps
+- `pnpm db:migrate` / `pnpm db:seed` / `pnpm db:reset` — Manage standalone PostgreSQL schema and seed data
+- `pnpm seed:dev` — Seed local dev users and sample operational data
 - `pnpm typecheck` — Typecheck all packages and apps
 - `pnpm lint` — Lint all packages and apps
 - `pnpm test` — Run tests across workspaces

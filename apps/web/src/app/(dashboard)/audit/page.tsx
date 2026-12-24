@@ -1,7 +1,7 @@
 import { AuditPanel } from '@/components/audit/audit-panel';
 import { queryAuditLogs } from '@/lib/audit/server';
 import { requireSessionProfile } from '@/lib/auth/server';
-import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { createServerDbClient } from '@/lib/db/server';
 
 export default async function AuditPage({
   searchParams,
@@ -17,8 +17,8 @@ export default async function AuditPage({
     }
   }
 
-  const supabase = await createSupabaseServerClient();
-  const initialData = await queryAuditLogs(supabase, urlParams);
+  const db = await createServerDbClient();
+  const initialData = await queryAuditLogs(db, urlParams);
 
   return <AuditPanel initialData={initialData} />;
 }

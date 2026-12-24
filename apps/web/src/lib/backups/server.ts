@@ -1,6 +1,6 @@
 import { parseSettingsRows, type BackupRun, type ClearDataRequest } from '@gla-canteen/shared';
 import { buildPaginationMeta, parsePaginationParams, type PaginationMeta } from '@/lib/pagination';
-import type { createSupabaseServerClient } from '@/lib/supabase/server';
+import type { ServerDbClient } from '@/lib/db/server';
 import { loadWorkspaceClockContext } from '@/lib/workspace/server-time';
 
 export interface CollectionStatRow {
@@ -33,7 +33,7 @@ export interface BackupsDashboardPayload {
 }
 
 export async function loadBackupsDashboardData(
-  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  db: ServerDbClient,
   searchParams: { get: (name: string) => string | null },
 ): Promise<BackupsDashboardPayload> {
   const { page, pageSize } = parsePaginationParams(searchParams, 10, 50);
@@ -49,13 +49,13 @@ export async function loadBackupsDashboardData(
     { data: clearReqRows, error: clearErr },
     { data: profilesRows },
   ] = await Promise.all([
-    loadWorkspaceClockContext(supabase),
-    supabase
+    loadWorkspaceClockContext(db),
+    db
       .from('backup_runs')
       .select('*', { count: 'exact' })
       .order('started_at', { ascending: false })
       .range(from, to),
-    supabase
+    db
       .from('backup_runs')
       .select('*')
       .eq('status', 'success')
@@ -63,14 +63,10 @@ export async function loadBackupsDashboardData(
       .order('started_at', { ascending: false })
       .limit(1)
       .maybeSingle(),
-    supabase.rpc('get_collection_stats'),
-    supabase.from('app_settings').select('key, value, is_secret').eq('is_secret', false),
-    supabase
-      .from('clear_data_requests')
-      .select('*')
-      .order('created_at', { ascending: false })
-      .limit(15),
-    supabase.from('profiles').select('id, username, name'),
+    db.rpc('get_collection_stats'),
+    db.from('app_settings').select('key, value, is_secret').eq('is_secret', false),
+    db.from('clear_data_requests').select('*').order('created_at', { ascending: false }).limit(15),
+    db.from('profiles').select('id, username, name'),
   ]);
 
   if (runsErr) throw new Error(`Failed loading backup_runs: ${runsErr.message}`);

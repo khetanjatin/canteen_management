@@ -28,7 +28,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     );
   }
 
-  const { data, error } = await auth.supabase.rpc('lock_canteen', {
+  const { data, error } = await auth.db.rpc('lock_canteen', {
     p_id: id,
     p_reason: parsed.data.reason,
   });

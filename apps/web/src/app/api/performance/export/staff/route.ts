@@ -17,7 +17,7 @@ export async function GET(request: Request) {
   try {
     const url = new URL(request.url);
     const format = url.searchParams.get('format') === 'xlsx' ? 'xlsx' : 'pdf';
-    const data = await loadPerformanceModuleData(auth.supabase, url.searchParams);
+    const data = await loadPerformanceModuleData(auth.db, url.searchParams);
 
     if (!data.selectedStaffProfile) {
       return NextResponse.json({ error: 'Staff member not found' }, { status: 404 });

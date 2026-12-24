@@ -1,12 +1,12 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
 import { PassThrough } from 'node:stream';
-import type { AppSettingsMap, CanteenSupabaseClient, Database } from '@gla-canteen/shared';
+import type { AppSettingsMap, CanteenDbClient, PublicTableName } from '@gla-canteen/shared';
 import AdmZip from 'adm-zip';
 import { ZipArchive } from 'archiver';
 import { z } from 'zod';
 import { resolveSmtpConfig, type EmailSender } from '../email.js';
 import type { Logger } from '../logger.js';
-
-type PublicTableName = keyof Database['public']['Tables'];
 
 export const BACKUP_TABLES: readonly PublicTableName[] = [
   'app_settings',
@@ -101,8 +101,17 @@ export function parseBackupArchiveOrJson(buffer: Buffer, contentType?: string): 
   return parsed.data;
 }
 
+export function resolveBackupFilePath(backupDir: string, storagePath: string): string {
+  const root = path.resolve(backupDir);
+  const resolved = path.resolve(root, storagePath);
+  if (resolved !== root && !resolved.startsWith(`${root}${path.sep}`)) {
+    throw new Error('Invalid backup archive path');
+  }
+  return resolved;
+}
+
 export interface RunBackupParams {
-  supabase: CanteenSupabaseClient;
+  db: CanteenDbClient;
   emailSender: EmailSender;
   settings: AppSettingsMap;
   encryptionKey: string;
@@ -113,7 +122,7 @@ export interface RunBackupParams {
     pass: string;
     from: string;
   };
-  bucket: string;
+  backupDir: string;
   trigger: 'scheduled' | 'manual';
   triggeredBy?: string | null;
   now?: Date;
@@ -132,58 +141,66 @@ export interface RunBackupResult {
 }
 
 async function pruneOldBackups(
-  supabase: CanteenSupabaseClient,
-  bucket: string,
+  backupDir: string,
   retentionDays: number,
   now: Date,
 ): Promise<number> {
   const cutoffMs = now.getTime() - retentionDays * 86_400_000;
-  const { data: folders, error: listErr } = await supabase.storage.from(bucket).list('', {
-    limit: 1000,
-  });
-  if (listErr || !folders) {
+  let pruned = 0;
+
+  let entries;
+  try {
+    entries = await fs.readdir(backupDir, { withFileTypes: true });
+  } catch {
     return 0;
   }
 
-  const toDelete: string[] = [];
-  for (const item of folders) {
-    if (item.id === null) {
-      // Date folder e.g. '2026-11-01'
-      const { data: files } = await supabase.storage.from(bucket).list(item.name, { limit: 1000 });
-      for (const file of files ?? []) {
-        const createdAt = file.created_at ? Date.parse(file.created_at) : Date.parse(item.name);
-        if (!Number.isNaN(createdAt) && createdAt < cutoffMs) {
-          toDelete.push(`${item.name}/${file.name}`);
+  for (const entry of entries) {
+    const fullPath = path.join(backupDir, entry.name);
+    if (entry.isDirectory()) {
+      const children = await fs.readdir(fullPath, { withFileTypes: true }).catch(() => []);
+      for (const child of children) {
+        if (!child.isFile()) continue;
+        const childPath = path.join(fullPath, child.name);
+        const stat = await fs.stat(childPath).catch(() => null);
+        const folderMs = /^\d{4}-\d{2}-\d{2}$/.test(entry.name) ? Date.parse(entry.name) : NaN;
+        const createdMs = !Number.isNaN(folderMs) ? folderMs : (stat?.mtimeMs ?? NaN);
+        if (!Number.isNaN(createdMs) && createdMs < cutoffMs) {
+          await fs.unlink(childPath).catch(() => {});
+          pruned += 1;
         }
       }
-    } else if (item.created_at && Date.parse(item.created_at) < cutoffMs) {
-      toDelete.push(item.name);
+      const remaining = await fs.readdir(fullPath).catch(() => []);
+      if (remaining.length === 0) {
+        await fs.rmdir(fullPath).catch(() => {});
+      }
+    } else if (entry.isFile() && entry.name.endsWith('.zip')) {
+      const stat = await fs.stat(fullPath).catch(() => null);
+      if (stat && stat.mtimeMs < cutoffMs) {
+        await fs.unlink(fullPath).catch(() => {});
+        pruned += 1;
+      }
     }
   }
 
-  if (toDelete.length === 0) {
-    return 0;
-  }
-
-  await supabase.storage.from(bucket).remove(toDelete);
-  return toDelete.length;
+  return pruned;
 }
 
 export async function runBackupJob(params: RunBackupParams): Promise<RunBackupResult> {
   const {
-    supabase,
+    db,
     emailSender,
     settings,
     encryptionKey,
     smtpFallback,
-    bucket,
+    backupDir,
     trigger,
     triggeredBy = null,
     now = new Date(),
     logger,
   } = params;
 
-  const { data: runRow, error: runInsertErr } = await supabase
+  const { data: runRow, error: runInsertErr } = await db
     .from('backup_runs')
     .insert({
       trigger,
@@ -204,7 +221,7 @@ export async function runBackupJob(params: RunBackupParams): Promise<RunBackupRe
   try {
     const tables: Record<string, unknown[]> = {};
     for (const table of BACKUP_TABLES) {
-      const { data, error } = await supabase.from(table).select('*');
+      const { data, error } = await db.from(table).select('*');
       if (error) {
         throw new Error(`Failed exporting table "${table}": ${error.message}`);
       }
@@ -239,19 +256,13 @@ export async function runBackupJob(params: RunBackupParams): Promise<RunBackupRe
       },
     ]);
 
-    const { error: uploadErr } = await supabase.storage
-      .from(bucket)
-      .upload(storagePath, zipBuffer, {
-        contentType: 'application/zip',
-        upsert: true,
-      });
-    if (uploadErr) {
-      throw new Error(`Storage upload failed: ${uploadErr.message}`);
-    }
+    const destinationPath = resolveBackupFilePath(backupDir, storagePath);
+    await fs.mkdir(path.dirname(destinationPath), { recursive: true });
+    await fs.writeFile(destinationPath, zipBuffer);
 
     let emailed = false;
     const smtpConfig = await resolveSmtpConfig({
-      supabase,
+      db,
       settings,
       encryptionKey,
       fallback: smtpFallback,
@@ -273,14 +284,9 @@ export async function runBackupJob(params: RunBackupParams): Promise<RunBackupRe
       emailed = true;
     }
 
-    const prunedCount = await pruneOldBackups(
-      supabase,
-      bucket,
-      settings.backup_retention_days,
-      now,
-    );
+    const prunedCount = await pruneOldBackups(backupDir, settings.backup_retention_days, now);
 
-    await supabase
+    await db
       .from('backup_runs')
       .update({
         status: 'success',
@@ -311,7 +317,7 @@ export async function runBackupJob(params: RunBackupParams): Promise<RunBackupRe
     };
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Unknown backup error';
-    await supabase
+    await db
       .from('backup_runs')
       .update({
         status: 'failed',
@@ -321,10 +327,9 @@ export async function runBackupJob(params: RunBackupParams): Promise<RunBackupRe
       })
       .eq('id', runId);
 
-    // Best-effort alert email on backup failure
     try {
       const smtpConfig = await resolveSmtpConfig({
-        supabase,
+        db,
         settings,
         encryptionKey,
         fallback: smtpFallback,

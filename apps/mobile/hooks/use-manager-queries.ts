@@ -20,7 +20,7 @@ import {
   type OperationalThresholds,
 } from '@/lib/manager-helpers';
 import { mobileQueryKeys } from '@/lib/query-client';
-import { getMobileSupabaseClient } from '@/lib/supabase';
+import { getMobileApiClient } from '@/lib/api-client';
 import { useAuth } from '@/providers/auth-provider';
 
 async function fetchActorLabelMap(
@@ -28,8 +28,8 @@ async function fetchActorLabelMap(
 ): Promise<Map<string, string>> {
   const uniqueIds = Array.from(new Set(ids.filter((x): x is string => Boolean(x))));
   if (uniqueIds.length === 0) return new Map();
-  const supabase = getMobileSupabaseClient();
-  const { data, error } = await supabase.rpc('get_profile_labels', { p_ids: uniqueIds });
+  const api = getMobileApiClient();
+  const { data, error } = await api.rpc('get_profile_labels', { p_ids: uniqueIds });
   if (error || !data) return new Map();
   return new Map(data.map((p) => [p.id, `${p.name} (@${p.username})`]));
 }
@@ -55,8 +55,8 @@ export function useOperationalThresholdsQuery() {
     enabled: status === 'authenticated',
     staleTime: 5 * 60_000,
     queryFn: async (): Promise<OperationalThresholds> => {
-      const supabase = getMobileSupabaseClient();
-      const { data, error } = await supabase.rpc('get_operational_thresholds');
+      const api = getMobileApiClient();
+      const { data, error } = await api.rpc('get_operational_thresholds');
       if (error) throw error;
       return data as unknown as OperationalThresholds;
     },
@@ -70,11 +70,11 @@ export function useCatalogLookupQuery() {
     enabled: status === 'authenticated',
     staleTime: 5 * 60_000,
     queryFn: async (): Promise<CatalogItemView[]> => {
-      const supabase = getMobileSupabaseClient();
+      const api = getMobileApiClient();
       const [itemsRes, catRes, unitRes] = await Promise.all([
-        supabase.from('items').select('*').eq('is_active', true).order('name'),
-        supabase.from('categories').select('*').order('name'),
-        supabase.from('units').select('*').order('name'),
+        api.from('items').select('*').eq('is_active', true).order('name'),
+        api.from('categories').select('*').order('name'),
+        api.from('units').select('*').order('name'),
       ]);
       if (itemsRes.error) throw itemsRes.error;
       if (catRes.error) throw catRes.error;
@@ -92,8 +92,8 @@ export function useCanteenStockQuery(canteenId: string | null | undefined) {
     staleTime: 20_000,
     queryFn: async (): Promise<Stock[]> => {
       if (!canteenId) return [];
-      const supabase = getMobileSupabaseClient();
-      const { data, error } = await supabase.from('stock').select('*').eq('canteen_id', canteenId);
+      const api = getMobileApiClient();
+      const { data, error } = await api.from('stock').select('*').eq('canteen_id', canteenId);
       if (error) throw error;
       return data ?? [];
     },
@@ -111,8 +111,8 @@ export function useStockHistoryByDateQuery(
     staleTime: 30_000,
     queryFn: async (): Promise<StockHistory[]> => {
       if (!canteenId) return [];
-      const supabase = getMobileSupabaseClient();
-      const { data, error } = await supabase
+      const api = getMobileApiClient();
+      const { data, error } = await api
         .from('stock_history')
         .select('*')
         .eq('canteen_id', canteenId)
@@ -155,8 +155,8 @@ export function useItemMonthlySuppliesQuery(params: {
       const end = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
       const canteenNames = new Map(params.canteens.map((c) => [c.id, c.name]));
 
-      const supabase = getMobileSupabaseClient();
-      const { data: supRows, error: supErr } = await supabase
+      const api = getMobileApiClient();
+      const { data: supRows, error: supErr } = await api
         .from('supplies')
         .select('id, business_date, from_canteen_id, to_canteen_id')
         .or(`to_canteen_id.eq.${params.canteenId},from_canteen_id.eq.${params.canteenId}`)
@@ -167,7 +167,7 @@ export function useItemMonthlySuppliesQuery(params: {
       if (!supRows || supRows.length === 0) return [];
 
       const supMap = new Map(supRows.map((s) => [s.id, s]));
-      const { data: itemRows, error: siErr } = await supabase
+      const { data: itemRows, error: siErr } = await api
         .from('supply_items')
         .select('id, supply_id, quantity, unit_price, reversed_item_id')
         .eq('item_id', params.itemId)
@@ -211,8 +211,8 @@ export function useManagerSuppliesQuery(params: {
     staleTime: 20_000,
     queryFn: async (): Promise<ManagerSupplyView[]> => {
       if (!params.canteenId) return [];
-      const supabase = getMobileSupabaseClient();
-      const { data: supRows, error: supErr } = await supabase
+      const api = getMobileApiClient();
+      const { data: supRows, error: supErr } = await api
         .from('supplies')
         .select('*')
         .or(`to_canteen_id.eq.${params.canteenId},from_canteen_id.eq.${params.canteenId}`)
@@ -222,7 +222,7 @@ export function useManagerSuppliesQuery(params: {
       if (supErr) throw supErr;
       if (!supRows || supRows.length === 0) return [];
 
-      const { data: lineRows, error: lineErr } = await supabase
+      const { data: lineRows, error: lineErr } = await api
         .from('supply_items')
         .select('*')
         .in(
@@ -262,8 +262,8 @@ export function useManagerSalesQuery(
     staleTime: 20_000,
     queryFn: async (): Promise<ManagerSaleView[]> => {
       if (!canteenId) return [];
-      const supabase = getMobileSupabaseClient();
-      const { data: salesRows, error: salesErr } = await supabase
+      const api = getMobileApiClient();
+      const { data: salesRows, error: salesErr } = await api
         .from('sales')
         .select('*')
         .eq('canteen_id', canteenId)
@@ -273,7 +273,7 @@ export function useManagerSalesQuery(
       if (!salesRows || salesRows.length === 0) return [];
 
       const [{ data: itemRows, error: itemErr }, actorMap] = await Promise.all([
-        supabase
+        api
           .from('sale_items')
           .select('*')
           .in(
@@ -312,8 +312,8 @@ export function useCreateSupplyMutation(canteenId: string) {
   return useMutation({
     mutationFn: async (input: CreateSupplyRpcInput) => {
       const parsed = CreateSupplyRpcSchema.parse(input);
-      const supabase = getMobileSupabaseClient();
-      const { data, error } = await supabase.rpc('create_supply', {
+      const api = getMobileApiClient();
+      const { data, error } = await api.rpc('create_supply', {
         p_from: parsed.p_from,
         p_to: parsed.p_to,
         p_items: parsed.p_items,
@@ -337,8 +337,8 @@ export function useSaveSaleMutation(canteenId: string) {
   return useMutation({
     mutationFn: async (input: CreateOrUpdateSaleRpcInput) => {
       const parsed = CreateOrUpdateSaleRpcSchema.parse(input);
-      const supabase = getMobileSupabaseClient();
-      const { data, error } = await supabase.rpc('create_or_update_sale', {
+      const api = getMobileApiClient();
+      const { data, error } = await api.rpc('create_or_update_sale', {
         p_canteen_id: parsed.p_canteen_id,
         p_items: parsed.p_items,
         p_cash: parsed.p_cash,

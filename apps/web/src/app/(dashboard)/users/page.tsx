@@ -1,7 +1,7 @@
 import { UsersPanel } from '@/components/users/users-panel';
 import { requireSessionProfile } from '@/lib/auth/server';
 import { parseUserFilters, queryUsers } from '@/lib/master-data/users';
-import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { createServerDbClient } from '@/lib/db/server';
 
 export default async function UsersPage({
   searchParams,
@@ -17,8 +17,8 @@ export default async function UsersPage({
     }
   }
 
-  const supabase = await createSupabaseServerClient();
-  const initialData = await queryUsers(supabase, parseUserFilters(urlParams));
+  const db = await createServerDbClient();
+  const initialData = await queryUsers(db, parseUserFilters(urlParams));
 
   return <UsersPanel initialData={initialData} />;
 }

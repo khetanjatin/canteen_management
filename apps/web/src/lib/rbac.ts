@@ -170,7 +170,13 @@ export const NAV_ROUTES: readonly NavRouteItem[] = [
   },
 ];
 
-const PUBLIC_PATHS = ['/login', '/design-preview', '/api/auth/login', '/api/auth/logout'];
+const PUBLIC_PATHS = [
+  '/login',
+  '/design-preview',
+  '/api/auth/login',
+  '/api/auth/logout',
+  '/api/mobile',
+];
 
 const SUPER_ADMIN_ONLY_PREFIXES = [
   '/settings',

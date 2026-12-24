@@ -40,10 +40,10 @@ function loadEnvFileIntoProcessEnv(): void {
 const EnvSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
   WORKER_TICK_INTERVAL_MS: z.coerce.number().int().min(1000).default(60_000),
-  SUPABASE_URL: z.string().url('SUPABASE_URL must be a valid URL'),
-  SUPABASE_SERVICE_ROLE_KEY: z.string().min(1, 'SUPABASE_SERVICE_ROLE_KEY is required'),
+  DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
+  AUTH_JWT_SECRET: z.string().min(32, 'AUTH_JWT_SECRET must be at least 32 characters long'),
   APP_SETTINGS_ENCRYPTION_KEY: z.string().optional().default(''),
-  BACKUP_STORAGE_BUCKET: z.string().min(1).default('backups'),
+  BACKUP_DIR: z.string().min(1).default('./data/backups'),
   SMTP_HOST: z.string().optional().default(''),
   SMTP_PORT: z.coerce.number().int().min(1).max(65535).optional(),
   SMTP_USER: z.string().optional().default(''),
@@ -55,10 +55,10 @@ const EnvSchema = z.object({
 export interface WorkerConfig {
   port: number;
   tickIntervalMs: number;
-  supabaseUrl: string;
-  supabaseServiceRoleKey: string;
+  databaseUrl: string;
+  authJwtSecret: string;
   appSettingsEncryptionKey: string;
-  backupStorageBucket: string;
+  backupDir: string;
   smtpFallback: {
     host: string;
     port?: number;
@@ -77,10 +77,10 @@ export function loadConfig(env?: NodeJS.ProcessEnv): WorkerConfig {
   return {
     port: parsed.PORT,
     tickIntervalMs: parsed.WORKER_TICK_INTERVAL_MS,
-    supabaseUrl: parsed.SUPABASE_URL,
-    supabaseServiceRoleKey: parsed.SUPABASE_SERVICE_ROLE_KEY,
+    databaseUrl: parsed.DATABASE_URL,
+    authJwtSecret: parsed.AUTH_JWT_SECRET,
     appSettingsEncryptionKey: parsed.APP_SETTINGS_ENCRYPTION_KEY,
-    backupStorageBucket: parsed.BACKUP_STORAGE_BUCKET,
+    backupDir: path.resolve(process.cwd(), parsed.BACKUP_DIR),
     smtpFallback: {
       host: parsed.SMTP_HOST,
       port: parsed.SMTP_PORT,

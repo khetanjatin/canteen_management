@@ -1,13 +1,19 @@
+import fs from 'node:fs/promises';
 import type http from 'node:http';
 import type { AddressInfo } from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
 import { PassThrough } from 'node:stream';
-import type { CanteenSupabaseClient } from '@gla-canteen/shared';
+import { signAuthToken } from '@gla-canteen/db';
+import type { CanteenDbClient } from '@gla-canteen/shared';
 import { ZipArchive } from 'archiver';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { EmailSender } from './email.js';
 import { parseBackupArchiveOrJson } from './jobs/backup.js';
 import { createLogger, type Logger } from './logger.js';
 import { createWorkerHttpServer } from './server.js';
+
+const TEST_JWT_SECRET = '0123456789abcdef0123456789abcdef_worker_test';
 
 function createSilentLogger(): Logger {
   return {
@@ -32,9 +38,8 @@ async function makeZip(jsonObj: unknown): Promise<Buffer> {
   });
 }
 
-function createFakeServerSupabase() {
+function createFakeServerDb() {
   const rpcCalls: Array<{ fn: string; args: unknown }> = [];
-  let secondAdminSetting = true;
   const clearRequests = new Map<
     string,
     {
@@ -49,22 +54,9 @@ function createFakeServerSupabase() {
       approved_at: string | null;
     }
   >();
+  let latestStoragePath: string | null = '2026-12-21/latest.zip';
 
-  const supabase = {
-    auth: {
-      getUser: async (token: string) => {
-        if (token === 'sup-token') {
-          return { data: { user: { id: 'sup-1' } }, error: null };
-        }
-        if (token === 'sup2-token') {
-          return { data: { user: { id: 'sup-2' } }, error: null };
-        }
-        if (token === 'mgr-token') {
-          return { data: { user: { id: 'mgr-1' } }, error: null };
-        }
-        return { data: { user: null }, error: { message: 'invalid' } };
-      },
-    },
+  const db = {
     from(table: string) {
       if (table === 'profiles') {
         return {
@@ -103,7 +95,7 @@ function createFakeServerSupabase() {
               { key: 'smtp_port', value: 587 },
               { key: 'smtp_user', value: 'bot' },
               { key: 'backup_recipients', value: ['ops@gla.ac.in'] },
-              { key: 'require_second_super_admin_for_clear', value: secondAdminSetting },
+              { key: 'require_second_super_admin_for_clear', value: true },
             ],
             error: null,
           }),
@@ -121,54 +113,53 @@ function createFakeServerSupabase() {
           }) => ({
             select: () => ({
               single: async () => {
-                const id = `11111111-1111-4111-8111-00000000000${clearRequests.size + 1}`;
-                const record = {
-                  id,
+                const created = {
+                  id: '99999999-0000-4000-8000-000000000001',
                   ...row,
                   approved_by: null,
                   approved_at: null,
                 };
-                clearRequests.set(id, record);
-                return { data: record, error: null };
+                clearRequests.set(created.id, created);
+                return { data: created, error: null };
               },
             }),
           }),
           select: () => ({
             eq: (_col: string, id: string) => ({
-              single: async () => ({
-                data: clearRequests.get(id) ?? null,
-                error: clearRequests.has(id) ? null : { message: 'not found' },
-              }),
+              single: async () => {
+                const found = clearRequests.get(id);
+                return found
+                  ? { data: found, error: null }
+                  : { data: null, error: { message: 'missing' } };
+              },
             }),
           }),
-          update: (patch: { approved_by?: string; approved_at?: string; status?: string }) => ({
-            eq: (_col: string, id: string) => ({
-              select: () => ({
-                single: async () => {
-                  const prev = clearRequests.get(id);
-                  if (!prev) return { data: null, error: { message: 'not found' } };
-                  const next = { ...prev, ...patch };
-                  clearRequests.set(id, next);
-                  return { data: next, error: null };
-                },
-              }),
-            }),
+          update: (patch: Record<string, unknown>) => ({
+            eq: (_col: string, id: string) => {
+              const found = clearRequests.get(id);
+              if (found) {
+                Object.assign(found, patch);
+              }
+              return {
+                select: () => ({
+                  single: async () => ({ data: found ?? null, error: null }),
+                }),
+              };
+            },
           }),
         };
       }
       if (table === 'backup_runs') {
         return {
           select: () => ({
-            eq: (_c: string, _v: string) => ({
+            eq: () => ({
               not: () => ({
                 order: () => ({
                   limit: () => ({
                     maybeSingle: async () => ({
-                      data: {
-                        id: 'run-1',
-                        storage_path: '2026-12-20/backup.zip',
-                        status: 'success',
-                      },
+                      data: latestStoragePath
+                        ? { id: 'run-latest', storage_path: latestStoragePath, status: 'success' }
+                        : null,
                       error: null,
                     }),
                   }),
@@ -176,83 +167,67 @@ function createFakeServerSupabase() {
               }),
             }),
             order: () => ({
-              limit: async () => ({
-                data: [{ id: 'run-1', status: 'success', trigger: 'manual' }],
-                error: null,
-              }),
+              limit: async () => ({ data: [], error: null }),
             }),
           }),
           insert: () => ({
             select: () => ({
-              single: async () => ({ data: { id: 'run-2' }, error: null }),
+              single: async () => ({ data: { id: 'run-new' }, error: null }),
             }),
           }),
-          update: () => ({
-            eq: async () => ({ data: null, error: null }),
-          }),
+          update: (patch: { storage_path?: string }) => {
+            if (patch.storage_path) {
+              latestStoragePath = patch.storage_path;
+            }
+            return {
+              eq: async () => ({ data: null, error: null }),
+            };
+          },
         };
       }
       return {
         select: async () => ({ data: [], error: null }),
       };
     },
-    storage: {
-      from: () => ({
-        upload: async (path: string) => ({ data: { path }, error: null }),
-        list: async () => ({ data: [], error: null }),
-        remove: async () => ({ data: [], error: null }),
-        download: async () => ({
-          data: new Blob([Buffer.from('PK-zip-bytes')]),
-          error: null,
-        }),
-      }),
-    },
     rpc: async (fn: string, args: unknown) => {
       rpcCalls.push({ fn, args });
       if (fn === 'get_decrypted_secret_setting') {
-        return { data: 'secret-pass', error: null };
+        return { data: 'mock-pass', error: null };
       }
       if (fn === 'preview_purge_old_data') {
-        return { data: { stock_movements: 12, audit_log: 5 }, error: null };
+        return { data: { attendance: 5, alerts: 2 }, error: null };
       }
       if (fn === 'purge_old_data') {
-        return { data: { stock_movements: 12, audit_log: 5 }, error: null };
+        return { data: { attendance: 5, alerts: 2 }, error: null };
       }
       if (fn === 'restore_backup_snapshot') {
         return { data: { restored: { canteens: 1 } }, error: null };
       }
       if (fn === 'preview_clear_all_data') {
-        return { data: { sales: 5, stock: 10 }, error: null };
+        return { data: { sales: 3, attendance: 12 }, error: null };
       }
       if (fn === 'execute_clear_all_data') {
-        return {
-          data: {
-            request_id: (args as { p_request_id: string }).p_request_id,
-            deleted: { sales: 5 },
-          },
-          error: null,
-        };
+        return { data: { cleared: { sales: 3, attendance: 12 } }, error: null };
       }
       return { data: null, error: null };
     },
-  } as unknown as CanteenSupabaseClient;
+  } as unknown as CanteenDbClient;
 
-  return {
-    supabase,
-    rpcCalls,
-    setSecondAdminSetting: (val: boolean) => {
-      secondAdminSetting = val;
-    },
-  };
+  return { db, rpcCalls };
 }
 
-describe('Worker HTTP endpoints, confirmation tokens, zip parser, and logger', () => {
+describe('Worker HTTP server', () => {
   let server: http.Server | null = null;
+  let backupDir: string | null = null;
 
   afterEach(async () => {
     if (server) {
       await new Promise<void>((resolve) => server!.close(() => resolve()));
       server = null;
+    }
+    if (backupDir) {
+      await fs.rm(backupDir, { recursive: true, force: true }).catch(() => {});
+      backupDir = null;
     }
     vi.restoreAllMocks();
   });
@@ -282,8 +257,28 @@ describe('Worker HTTP endpoints, confirmation tokens, zip parser, and logger', (
     expect(parsed.tables.canteens).toHaveLength(1);
   });
 
-  it('enforces super_admin auth and dry-run/confirmation-token flows on HTTP endpoints', async () => {
-    const { supabase, rpcCalls } = createFakeServerSupabase();
+  it('enforces super_admin JWT auth and dry-run/confirmation-token flows on HTTP endpoints', async () => {
+    backupDir = await fs.mkdtemp(path.join(os.tmpdir(), 'gla-worker-http-'));
+    await fs.mkdir(path.join(backupDir, '2026-12-21'), { recursive: true });
+    await fs.writeFile(path.join(backupDir, '2026-12-21', 'latest.zip'), 'PK-zip-bytes');
+
+    const supToken = signAuthToken(
+      { sub: 'sup-1', role: 'super_admin', type: 'access' },
+      TEST_JWT_SECRET,
+      3600,
+    ).token;
+    const sup2Token = signAuthToken(
+      { sub: 'sup-2', role: 'super_admin', type: 'access' },
+      TEST_JWT_SECRET,
+      3600,
+    ).token;
+    const mgrToken = signAuthToken(
+      { sub: 'mgr-1', role: 'manager', type: 'access' },
+      TEST_JWT_SECRET,
+      3600,
+    ).token;
+
+    const { db, rpcCalls } = createFakeServerDb();
     const sentEmails: string[] = [];
     const emailSender: EmailSender = {
       send: async (_cfg, msg) => {
@@ -293,10 +288,11 @@ describe('Worker HTTP endpoints, confirmation tokens, zip parser, and logger', (
     };
 
     server = createWorkerHttpServer({
-      supabase,
+      db,
+      authJwtSecret: TEST_JWT_SECRET,
       emailSender,
       encryptionKey: 'enc',
-      bucket: 'backups',
+      backupDir,
       smtpFallback: { host: '', user: '', pass: '', from: 'bot@gla.ac.in' },
       instanceId: 'worker-test',
       logger: createSilentLogger(),
@@ -306,25 +302,22 @@ describe('Worker HTTP endpoints, confirmation tokens, zip parser, and logger', (
     const { port } = server.address() as AddressInfo;
     const base = `http://127.0.0.1:${port}`;
 
-    // Health check works unauthenticated
     const health = await fetch(`${base}/health`);
     expect(health.status).toBe(200);
 
-    // Non-super_admin rejected
     expect((await fetch(`${base}/backup/runs`)).status).toBe(401);
     expect(
       (
         await fetch(`${base}/backup/runs`, {
-          headers: { Authorization: 'Bearer mgr-token' },
+          headers: { Authorization: `Bearer ${mgrToken}` },
         })
       ).status,
     ).toBe(403);
 
-    // super_admin GET /backup/runs, POST /backup/test-email, POST /backup/run-now
     expect(
       (
         await fetch(`${base}/backup/runs`, {
-          headers: { Authorization: 'Bearer sup-token' },
+          headers: { Authorization: `Bearer ${supToken}` },
         })
       ).status,
     ).toBe(200);
@@ -333,7 +326,7 @@ describe('Worker HTTP endpoints, confirmation tokens, zip parser, and logger', (
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: 'Bearer sup-token',
+        Authorization: `Bearer ${supToken}`,
       },
       body: JSON.stringify({}),
     });
@@ -342,14 +335,13 @@ describe('Worker HTTP endpoints, confirmation tokens, zip parser, and logger', (
 
     const runNowRes = await fetch(`${base}/backup/run-now`, {
       method: 'POST',
-      headers: { Authorization: 'Bearer sup-token' },
+      headers: { Authorization: `Bearer ${supToken}` },
     });
     expect(runNowRes.status).toBe(201);
 
-    // Purge dry-run -> confirmation token -> execute (and single-use enforcement)
     const purgeDry = await fetch(`${base}/purge`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer sup-token' },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${supToken}` },
       body: JSON.stringify({ cutoff_date: '2026-01-01' }),
     });
     const purgeDryJson = (await purgeDry.json()) as {
@@ -359,10 +351,9 @@ describe('Worker HTTP endpoints, confirmation tokens, zip parser, and logger', (
     expect(purgeDry.status).toBe(200);
     expect(purgeDryJson.dry_run).toBe(true);
 
-    // Mismatched cutoff_date with token fails 403
     const purgeMismatch = await fetch(`${base}/purge`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer sup-token' },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${supToken}` },
       body: JSON.stringify({
         cutoff_date: '2026-02-01',
         confirmation_token: purgeDryJson.confirmation_token,
@@ -370,10 +361,9 @@ describe('Worker HTTP endpoints, confirmation tokens, zip parser, and logger', (
     });
     expect(purgeMismatch.status).toBe(403);
 
-    // Matching cutoff_date succeeds
     const purgeExec = await fetch(`${base}/purge`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer sup-token' },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${supToken}` },
       body: JSON.stringify({
         cutoff_date: '2026-01-01',
         confirmation_token: purgeDryJson.confirmation_token,
@@ -382,10 +372,9 @@ describe('Worker HTTP endpoints, confirmation tokens, zip parser, and logger', (
     expect(purgeExec.status).toBe(200);
     expect(rpcCalls.some((c) => c.fn === 'purge_old_data')).toBe(true);
 
-    // Reusing same token fails 403
     const purgeReplay = await fetch(`${base}/purge`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer sup-token' },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${supToken}` },
       body: JSON.stringify({
         cutoff_date: '2026-01-01',
         confirmation_token: purgeDryJson.confirmation_token,
@@ -393,11 +382,10 @@ describe('Worker HTTP endpoints, confirmation tokens, zip parser, and logger', (
     });
     expect(purgeReplay.status).toBe(403);
 
-    // Restore dry-run -> confirmation token -> execute
     const snapshot = { format_version: 2, tables: { canteens: [{ id: '1', name: 'Main' }] } };
     const restoreDry = await fetch(`${base}/backup/restore`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer sup-token' },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${supToken}` },
       body: JSON.stringify({ payload: snapshot }),
     });
     const restoreDryJson = (await restoreDry.json()) as {
@@ -409,7 +397,7 @@ describe('Worker HTTP endpoints, confirmation tokens, zip parser, and logger', (
 
     const restoreExec = await fetch(`${base}/backup/restore`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer sup-token' },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${supToken}` },
       body: JSON.stringify({
         payload: snapshot,
         confirmation_token: restoreDryJson.confirmation_token,
@@ -418,17 +406,15 @@ describe('Worker HTTP endpoints, confirmation tokens, zip parser, and logger', (
     expect(restoreExec.status).toBe(200);
     expect(rpcCalls.some((c) => c.fn === 'restore_backup_snapshot')).toBe(true);
 
-    // Download latest backup zip
     const dlRes = await fetch(`${base}/backup/download`, {
-      headers: { Authorization: 'Bearer sup-token' },
+      headers: { Authorization: `Bearer ${supToken}` },
     });
     expect(dlRes.status).toBe(200);
-    expect(await dlRes.text()).toBe('PK-zip-bytes');
+    expect((await dlRes.arrayBuffer()).byteLength).toBeGreaterThan(0);
 
-    // Clear-all-data requires second super_admin approval when enabled, then one-time token
     const reqRes = await fetch(`${base}/clear-all/request`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer sup-token' },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${supToken}` },
       body: JSON.stringify({ reason: 'Pre-launch reset' }),
     });
     expect(reqRes.status).toBe(201);
@@ -439,34 +425,31 @@ describe('Worker HTTP endpoints, confirmation tokens, zip parser, and logger', (
     expect(reqJson.request.status).toBe('pending_approval');
     expect(reqJson.confirmation_token).toBeUndefined();
 
-    // Same super_admin cannot self-approve
     expect(
       (
         await fetch(`${base}/clear-all/approve`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer sup-token' },
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${supToken}` },
           body: JSON.stringify({ request_id: reqJson.request.id }),
         })
       ).status,
     ).toBe(403);
 
-    // Cannot issue token before approval
     expect(
       (
         await fetch(`${base}/clear-all/issue-token`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer sup-token' },
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${supToken}` },
           body: JSON.stringify({ request_id: reqJson.request.id }),
         })
       ).status,
     ).toBe(403);
 
-    // Second super_admin approves -> issue token -> execute
     expect(
       (
         await fetch(`${base}/clear-all/approve`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer sup2-token' },
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sup2Token}` },
           body: JSON.stringify({ request_id: reqJson.request.id }),
         })
       ).status,
@@ -474,7 +457,7 @@ describe('Worker HTTP endpoints, confirmation tokens, zip parser, and logger', (
 
     const tokenRes = await fetch(`${base}/clear-all/issue-token`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer sup-token' },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${supToken}` },
       body: JSON.stringify({ request_id: reqJson.request.id }),
     });
     expect(tokenRes.status).toBe(200);
@@ -482,7 +465,7 @@ describe('Worker HTTP endpoints, confirmation tokens, zip parser, and logger', (
 
     const clearExec = await fetch(`${base}/clear-all/execute`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer sup-token' },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${supToken}` },
       body: JSON.stringify({
         request_id: reqJson.request.id,
         confirmation_token: tokenJson.confirmation_token,

@@ -7,7 +7,7 @@ import {
   type AppSettingsUpdateInput,
   type Json,
 } from '@gla-canteen/shared';
-import type { createSupabaseServerClient } from '@/lib/supabase/server';
+import type { ServerDbClient } from '@/lib/db/server';
 
 export interface SettingsAuditEntry {
   id: number;
@@ -117,13 +117,11 @@ export function formatSettingsAuditRows(
   });
 }
 
-export async function loadSettingsData(
-  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
-): Promise<SettingsPayload> {
+export async function loadSettingsData(db: ServerDbClient): Promise<SettingsPayload> {
   const [{ data: settingRows, error: settingsError }, { data: auditRows, error: auditError }] =
     await Promise.all([
-      supabase.from('app_settings').select('key, value, is_secret').order('key'),
-      supabase
+      db.from('app_settings').select('key, value, is_secret').order('key'),
+      db
         .from('audit_log')
         .select('id, row_id, action, old_data, new_data, actor, at')
         .eq('table_name', 'app_settings')
@@ -148,7 +146,7 @@ export async function loadSettingsData(
 
   let actors: ActorSummary[] = [];
   if (actorIds.length > 0) {
-    const { data: profileRows } = await supabase
+    const { data: profileRows } = await db
       .from('profiles')
       .select('id, username, name')
       .in('id', actorIds);
@@ -166,7 +164,7 @@ export async function loadSettingsData(
 }
 
 export async function saveSettingsViaRpc(
-  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  db: ServerDbClient,
   rawInput: unknown,
   encryptionKey: string,
 ): Promise<{ updated_keys: string[]; secret_updated: boolean }> {
@@ -184,7 +182,7 @@ export async function saveSettingsViaRpc(
     settingsJson[key] = nonSecretValues[key] as Json;
   }
 
-  const { data, error } = await supabase.rpc('save_app_settings', {
+  const { data, error } = await db.rpc('save_app_settings', {
     p_settings: settingsJson,
     p_smtp_password: smtp_password && smtp_password.length > 0 ? smtp_password : undefined,
     p_encryption_key: smtp_password && smtp_password.length > 0 ? encryptionKey : undefined,

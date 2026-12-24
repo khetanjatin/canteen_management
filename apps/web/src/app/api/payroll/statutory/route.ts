@@ -21,7 +21,7 @@ export async function POST(request: Request) {
   }
 
   const d = parsed.data;
-  const { data, error } = await auth.supabase.rpc('upsert_statutory_rule', {
+  const { data, error } = await auth.db.rpc('upsert_statutory_rule', {
     p_code: d.code,
     p_employee_rate: d.employee_rate,
     p_employer_rate: d.employer_rate,

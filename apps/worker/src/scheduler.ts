@@ -1,8 +1,4 @@
-import {
-  parseSettingsRows,
-  type AppSettingsMap,
-  type CanteenSupabaseClient,
-} from '@gla-canteen/shared';
+import { parseSettingsRows, type AppSettingsMap, type CanteenDbClient } from '@gla-canteen/shared';
 import type { EmailSender } from './email.js';
 import { evaluateAlertsJob } from './jobs/alerts.js';
 import { runAutoUnlockJob } from './jobs/auto-unlock.js';
@@ -42,10 +38,10 @@ export function formatLocalClock(now: Date, timezone: string): LocalClockSnapsho
 }
 
 export interface WorkerSchedulerOptions {
-  supabase: CanteenSupabaseClient;
+  db: CanteenDbClient;
   emailSender: EmailSender;
   encryptionKey: string;
-  bucket: string;
+  backupDir: string;
   smtpFallback: {
     host: string;
     port?: number;
@@ -77,7 +73,7 @@ export class WorkerScheduler {
   }
 
   async loadSettings(): Promise<AppSettingsMap> {
-    const { data, error } = await this.opts.supabase.from('app_settings').select('key, value');
+    const { data, error } = await this.opts.db.from('app_settings').select('key, value');
     if (error) {
       throw new Error(`Failed loading app_settings: ${error.message}`);
     }
@@ -89,7 +85,7 @@ export class WorkerScheduler {
     slot: string,
     fn: () => Promise<void>,
   ): Promise<boolean> {
-    const { data: acquired, error } = await this.opts.supabase.rpc('acquire_worker_job_lock', {
+    const { data: acquired, error } = await this.opts.db.rpc('acquire_worker_job_lock', {
       p_job_name: jobName,
       p_slot: slot,
       p_owner: this.opts.instanceId,
@@ -111,14 +107,14 @@ export class WorkerScheduler {
 
     try {
       await fn();
-      await this.opts.supabase.rpc('complete_worker_job_lock', {
+      await this.opts.db.rpc('complete_worker_job_lock', {
         p_job_name: jobName,
         p_slot: slot,
         p_status: 'completed',
       });
       return true;
     } catch (err) {
-      await this.opts.supabase.rpc('complete_worker_job_lock', {
+      await this.opts.db.rpc('complete_worker_job_lock', {
         p_job_name: jobName,
         p_slot: slot,
         p_status: 'failed',
@@ -146,7 +142,7 @@ export class WorkerScheduler {
       if (settings.auto_unlock_enabled && hhmm === settings.auto_unlock_time) {
         ranAutoUnlock = await this.runWithAdvisoryLock('auto_unlock', slot, async () => {
           await runAutoUnlockJob({
-            supabase: this.opts.supabase,
+            db: this.opts.db,
             logger: this.opts.logger,
           });
         });
@@ -155,12 +151,12 @@ export class WorkerScheduler {
       if (settings.backup_enabled && hhmm === settings.backup_time) {
         ranBackup = await this.runWithAdvisoryLock('backup', slot, async () => {
           await runBackupJob({
-            supabase: this.opts.supabase,
+            db: this.opts.db,
             emailSender: this.opts.emailSender,
             settings,
             encryptionKey: this.opts.encryptionKey,
             smtpFallback: this.opts.smtpFallback,
-            bucket: this.opts.bucket,
+            backupDir: this.opts.backupDir,
             trigger: 'scheduled',
             now,
             logger: this.opts.logger,
@@ -170,7 +166,7 @@ export class WorkerScheduler {
 
       ranAlerts = await this.runWithAdvisoryLock('alerts', slot, async () => {
         await evaluateAlertsJob({
-          supabase: this.opts.supabase,
+          db: this.opts.db,
           emailSender: this.opts.emailSender,
           settings,
           encryptionKey: this.opts.encryptionKey,

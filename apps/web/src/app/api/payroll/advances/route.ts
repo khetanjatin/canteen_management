@@ -22,7 +22,7 @@ export async function POST(request: Request) {
   }
 
   const d = parsed.data;
-  const { data, error } = await auth.supabase.rpc('create_advance', {
+  const { data, error } = await auth.db.rpc('create_advance', {
     p_staff_id: d.staff_id,
     p_amount: d.amount,
     p_given_on: d.given_on,

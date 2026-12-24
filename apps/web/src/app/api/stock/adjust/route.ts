@@ -21,7 +21,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const { data, error } = await auth.supabase.rpc('adjust_stock', parsed.data);
+  const { data, error } = await auth.db.rpc('adjust_stock', parsed.data);
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 400 });
   }

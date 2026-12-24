@@ -23,7 +23,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     );
   }
 
-  const { data, error } = await auth.supabase.rpc('resolve_alert', {
+  const { data, error } = await auth.db.rpc('resolve_alert', {
     p_alert_id: id,
     p_note: parsed.data.note ?? undefined,
   });

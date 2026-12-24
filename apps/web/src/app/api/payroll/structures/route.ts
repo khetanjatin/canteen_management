@@ -22,7 +22,7 @@ export async function POST(request: Request) {
   }
 
   const d = parsed.data;
-  const { data, error } = await auth.supabase.rpc('upsert_salary_structure', {
+  const { data, error } = await auth.db.rpc('upsert_salary_structure', {
     p_staff_id: d.staff_id,
     p_effective_from: d.effective_from,
     p_base_salary: d.base_salary,

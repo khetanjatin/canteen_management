@@ -1,5 +1,5 @@
 import { ServerTimeResponseSchema, businessDate, type Canteen } from '@gla-canteen/shared';
-import type { createSupabaseServerClient } from '@/lib/supabase/server';
+import type { ServerDbClient } from '@/lib/db/server';
 
 export type DateRangePeriod = 'today' | '7d' | '30d' | 'this_month' | 'last_month' | 'custom';
 
@@ -110,11 +110,11 @@ export function resolveDateRangeFromPeriod(
 }
 
 export async function loadWorkspaceClockContext(
-  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  db: ServerDbClient,
 ): Promise<WorkspaceClockContext> {
   const [{ data: timeRaw, error: timeError }, { data: thresholdsRaw }] = await Promise.all([
-    supabase.rpc('get_server_time'),
-    supabase.rpc('get_operational_thresholds'),
+    db.rpc('get_server_time'),
+    db.rpc('get_operational_thresholds'),
   ]);
 
   if (timeError || !timeRaw) {
@@ -148,10 +148,10 @@ export async function loadWorkspaceClockContext(
 }
 
 export async function resolveWorkspaceCanteen(
-  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  db: ServerDbClient,
   requestedCanteenId?: string | null,
 ): Promise<{ canteens: Canteen[]; selectedCanteen: Canteen | null }> {
-  const { data, error } = await supabase
+  const { data, error } = await db
     .from('canteens')
     .select('*')
     .order('type', { ascending: false }) // sub canteens first (track_stock=true)

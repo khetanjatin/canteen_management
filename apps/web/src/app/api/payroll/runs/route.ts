@@ -22,7 +22,7 @@ export async function POST(request: Request) {
   }
 
   const d = parsed.data;
-  const { data, error } = await auth.supabase.rpc('generate_payroll_run', {
+  const { data, error } = await auth.db.rpc('generate_payroll_run', {
     p_month: d.p_month,
     p_canteen_id: d.p_canteen_id ?? undefined,
   });
@@ -36,7 +36,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ run: data });
   }
 
-  const { data: details, error: detErr } = await auth.supabase.rpc('get_payroll_run_details', {
+  const { data: details, error: detErr } = await auth.db.rpc('get_payroll_run_details', {
     p_run_id: runPayload.id,
   });
   if (detErr) {

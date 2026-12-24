@@ -1,5 +1,8 @@
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { CanteenSupabaseClient } from '@gla-canteen/shared';
+import type { CanteenDbClient } from '@gla-canteen/shared';
 import type { EmailSender } from './email.js';
 import { BACKUP_TABLES, runBackupJob } from './jobs/backup.js';
 import type { Logger } from './logger.js';
@@ -13,10 +16,10 @@ function createSilentLogger(): Logger {
   };
 }
 
-function createFakeSupabaseForScheduler(options?: {
+function createFakeDbForScheduler(options?: {
   settings?: Array<{ key: string; value: unknown }>;
   lockResults?: Record<string, boolean>;
-  uploadError?: string | null;
+  failTableExport?: boolean;
 }) {
   const settings = options?.settings ?? [
     { key: 'timezone', value: 'Asia/Kolkata' },
@@ -32,10 +35,9 @@ function createFakeSupabaseForScheduler(options?: {
   ];
 
   const rpcCalls: Array<{ fn: string; args: unknown }> = [];
-  const backupRunsUpdates: unknown[] = [];
-  const uploadedPaths: string[] = [];
+  const backupRunsUpdates: Array<{ status: string; storage_path?: string }> = [];
 
-  const supabase = {
+  const db = {
     from(table: string) {
       if (table === 'app_settings') {
         return {
@@ -50,7 +52,7 @@ function createFakeSupabaseForScheduler(options?: {
               single: async () => ({ data: { id: 'run-1' }, error: null }),
             }),
           }),
-          update: (payload: unknown) => {
+          update: (payload: { status: string; storage_path?: string }) => {
             backupRunsUpdates.push(payload);
             return {
               eq: async () => ({ data: null, error: null }),
@@ -65,23 +67,12 @@ function createFakeSupabaseForScheduler(options?: {
           }),
         };
       }
-      // Generic table export for backup
       return {
-        select: async () => ({ data: [], error: null }),
+        select: async () =>
+          options?.failTableExport
+            ? { data: null, error: { message: 'Postgres export failure' } }
+            : { data: [], error: null },
       };
-    },
-    storage: {
-      from: () => ({
-        upload: async (path: string) => {
-          if (options?.uploadError) {
-            return { data: null, error: { message: options.uploadError } };
-          }
-          uploadedPaths.push(path);
-          return { data: { path }, error: null };
-        },
-        list: async () => ({ data: [], error: null }),
-        remove: async () => ({ data: [], error: null }),
-      }),
     },
     rpc: async (fn: string, args: Record<string, unknown>) => {
       rpcCalls.push({ fn, args });
@@ -98,18 +89,22 @@ function createFakeSupabaseForScheduler(options?: {
       }
       return { data: null, error: null };
     },
-  } as unknown as CanteenSupabaseClient;
+  } as unknown as CanteenDbClient;
 
-  return { supabase, settings, rpcCalls, backupRunsUpdates, uploadedPaths };
+  return { db, settings, rpcCalls, backupRunsUpdates };
 }
 
 describe('WorkerScheduler with fake clock & mocked SMTP', () => {
-  afterEach(() => {
+  const tempDirs: string[] = [];
+
+  afterEach(async () => {
     vi.useRealTimers();
+    for (const dir of tempDirs.splice(0)) {
+      await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
+    }
   });
 
   it('formats local wall-clock HH:MM for Asia/Kolkata', () => {
-    // 20:30 UTC == 02:00 IST next day
     const d = new Date('2026-12-20T20:30:00Z');
     expect(formatLocalClock(d, 'Asia/Kolkata')).toEqual({
       localDate: '2026-12-21',
@@ -118,10 +113,13 @@ describe('WorkerScheduler with fake clock & mocked SMTP', () => {
   });
 
   it('triggers auto_unlock and backup dynamically as app_settings change across ticks', async () => {
+    const backupDir = await fs.mkdtemp(path.join(os.tmpdir(), 'gla-worker-sched-'));
+    tempDirs.push(backupDir);
+
     vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
     vi.setSystemTime(new Date('2026-12-21T01:59:00+05:30'));
 
-    const { supabase, settings, rpcCalls, uploadedPaths } = createFakeSupabaseForScheduler();
+    const { db, settings, rpcCalls, backupRunsUpdates } = createFakeDbForScheduler();
     const sentEmails: Array<{ to: string[]; subject: string; attachmentsCount: number }> = [];
     const emailSender: EmailSender = {
       send: async (_cfg, msg) => {
@@ -135,10 +133,10 @@ describe('WorkerScheduler with fake clock & mocked SMTP', () => {
     };
 
     const scheduler = new WorkerScheduler({
-      supabase,
+      db,
       emailSender,
       encryptionKey: 'enc-key',
-      bucket: 'backups',
+      backupDir,
       smtpFallback: { host: '', user: '', pass: '', from: 'bot@gla.ac.in' },
       instanceId: 'worker-a',
       logger: createSilentLogger(),
@@ -147,27 +145,31 @@ describe('WorkerScheduler with fake clock & mocked SMTP', () => {
 
     scheduler.start();
 
-    // Advance 1 minute -> 02:00 IST -> interval fires tick() and runs auto_unlock
     await vi.advanceTimersByTimeAsync(60_000);
     expect(rpcCalls.some((c) => c.fn === 'unlock_all_locked_canteens')).toBe(true);
-    expect(uploadedPaths).toHaveLength(0);
+    expect(backupRunsUpdates).toHaveLength(0);
 
-    // Website updates backup_time to 02:01 without restarting worker
     const backupTimeSetting = settings.find((s) => s.key === 'backup_time')!;
     backupTimeSetting.value = '02:01';
 
-    // Advance 1 minute -> 02:01 IST -> interval fires tick() and runs backup + mocked SMTP
     await vi.advanceTimersByTimeAsync(60_000);
     await scheduler.stop();
 
-    expect(uploadedPaths).toHaveLength(1);
+    expect(backupRunsUpdates).toHaveLength(1);
+    expect(backupRunsUpdates[0]?.status).toBe('success');
+    const savedPath = path.join(backupDir, backupRunsUpdates[0]!.storage_path!);
+    const stat = await fs.stat(savedPath);
+    expect(stat.size).toBeGreaterThan(0);
     expect(sentEmails).toHaveLength(1);
     expect(sentEmails[0]!.attachmentsCount).toBe(1);
   });
 
   it('skips job execution when advisory lock is held by another worker instance', async () => {
+    const backupDir = await fs.mkdtemp(path.join(os.tmpdir(), 'gla-worker-lock-'));
+    tempDirs.push(backupDir);
+
     const fakeNow = new Date('2026-12-21T02:00:00+05:30');
-    const { supabase, rpcCalls } = createFakeSupabaseForScheduler({
+    const { db, rpcCalls } = createFakeDbForScheduler({
       lockResults: {
         'auto_unlock:2026-12-21:02:00': false,
         'alerts:2026-12-21:02:00': false,
@@ -178,10 +180,10 @@ describe('WorkerScheduler with fake clock & mocked SMTP', () => {
     };
 
     const scheduler = new WorkerScheduler({
-      supabase,
+      db,
       emailSender,
       encryptionKey: 'enc-key',
-      bucket: 'backups',
+      backupDir,
       smtpFallback: { host: '', user: '', pass: '', from: '' },
       instanceId: 'worker-b',
       logger: createSilentLogger(),
@@ -195,8 +197,11 @@ describe('WorkerScheduler with fake clock & mocked SMTP', () => {
   });
 
   it('records failed backup_runs and emails alert when backup fails', async () => {
-    const { supabase, backupRunsUpdates } = createFakeSupabaseForScheduler({
-      uploadError: 'Storage bucket unavailable',
+    const backupDir = await fs.mkdtemp(path.join(os.tmpdir(), 'gla-worker-fail-'));
+    tempDirs.push(backupDir);
+
+    const { db, backupRunsUpdates } = createFakeDbForScheduler({
+      failTableExport: true,
     });
     const alertEmails: string[] = [];
     const emailSender: EmailSender = {
@@ -211,7 +216,7 @@ describe('WorkerScheduler with fake clock & mocked SMTP', () => {
 
     await expect(
       runBackupJob({
-        supabase,
+        db,
         emailSender,
         settings: {
           timezone: 'Asia/Kolkata',
@@ -238,15 +243,15 @@ describe('WorkerScheduler with fake clock & mocked SMTP', () => {
         },
         encryptionKey: 'enc-key',
         smtpFallback: { host: '', user: '', pass: '', from: 'bot@gla.ac.in' },
-        bucket: 'backups',
+        backupDir,
         trigger: 'scheduled',
         now: new Date('2026-12-21T05:00:00+05:30'),
         logger: createSilentLogger(),
       }),
-    ).rejects.toThrow(/Storage bucket unavailable/);
+    ).rejects.toThrow(/Postgres export failure/);
 
     expect(backupRunsUpdates).toHaveLength(1);
-    expect((backupRunsUpdates[0] as { status: string }).status).toBe('failed');
+    expect(backupRunsUpdates[0]!.status).toBe('failed');
     expect(alertEmails).toEqual(['[ALERT][GLA Canteen v2] Backup Failed (scheduled)']);
   });
 });

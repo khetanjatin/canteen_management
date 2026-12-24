@@ -1,6 +1,6 @@
 import type { Canteen, Category, Item, StockMode, Unit } from '@gla-canteen/shared';
 import { buildPaginationMeta, parsePaginationParams, type PaginationMeta } from '@/lib/pagination';
-import type { createSupabaseServerClient } from '@/lib/supabase/server';
+import type { ServerDbClient } from '@/lib/db/server';
 import { isIsoDate, resolveDateRangeFromPeriod, type WorkspaceClockContext } from './server-time';
 
 export type StockSeverity = 'critical' | 'low' | 'ok' | 'meter';
@@ -124,16 +124,16 @@ export function parseStockFilters(
 }
 
 export async function queryStockWorkspace(
-  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  db: ServerDbClient,
   canteen: Canteen,
   canteens: Canteen[],
   filters: StockWorkspaceFilters,
   clock: WorkspaceClockContext,
 ): Promise<StockWorkspaceResponse> {
   const [{ data: catRows }, { data: unitRows }, { data: itemRows }] = await Promise.all([
-    supabase.from('categories').select('id, name, stock_mode').order('name'),
-    supabase.from('units').select('id, name, abbreviation').order('name'),
-    supabase.from('items').select('*').eq('is_active', true).order('name'),
+    db.from('categories').select('id, name, stock_mode').order('name'),
+    db.from('units').select('id, name, abbreviation').order('name'),
+    db.from('items').select('*').eq('is_active', true).order('name'),
   ]);
 
   const categories = catRows ?? [];
@@ -165,7 +165,7 @@ export async function queryStockWorkspace(
     };
   }
 
-  const { data: stockRows, error: stockError } = await supabase
+  const { data: stockRows, error: stockError } = await db
     .from('stock')
     .select('item_id, quantity, updated_at')
     .eq('canteen_id', canteen.id);
@@ -244,7 +244,7 @@ export async function queryStockWorkspace(
   );
 
   // Daily stock history query with server-side day/range & search filters
-  let historyQuery = supabase
+  let historyQuery = db
     .from('stock_history')
     .select('*', { count: 'exact' })
     .eq('canteen_id', canteen.id)

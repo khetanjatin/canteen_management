@@ -1,6 +1,6 @@
 import type { Category, Item, StockMode, Unit } from '@gla-canteen/shared';
 import { buildPaginationMeta, parsePaginationParams, type PaginationMeta } from '@/lib/pagination';
-import type { createSupabaseServerClient } from '@/lib/supabase/server';
+import type { ServerDbClient } from '@/lib/db/server';
 
 export type CatalogTab = 'items' | 'categories' | 'units';
 
@@ -117,12 +117,10 @@ export function parseCatalogUnitFilters(params: {
   };
 }
 
-export async function queryCatalogOptions(
-  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
-) {
+export async function queryCatalogOptions(db: ServerDbClient) {
   const [{ data: categories, error: catErr }, { data: units, error: unitErr }] = await Promise.all([
-    supabase.from('categories').select('id, name, stock_mode, is_active').order('name'),
-    supabase.from('units').select('id, name, abbreviation, is_active').order('name'),
+    db.from('categories').select('id, name, stock_mode, is_active').order('name'),
+    db.from('units').select('id, name, abbreviation, is_active').order('name'),
   ]);
 
   if (catErr) throw new Error(`Failed loading category options: ${catErr.message}`);
@@ -135,17 +133,14 @@ export async function queryCatalogOptions(
 }
 
 export async function queryCatalogItems(
-  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  db: ServerDbClient,
   filters: CatalogItemsFilterState,
 ): Promise<CatalogItemsResponse> {
-  const options = await queryCatalogOptions(supabase);
+  const options = await queryCatalogOptions(db);
   const categoryMap = new Map(options.categoryOptions.map((c) => [c.id, c]));
   const unitMap = new Map(options.unitOptions.map((u) => [u.id, u]));
 
-  let query = supabase
-    .from('items')
-    .select('*', { count: 'exact' })
-    .order('name', { ascending: true });
+  let query = db.from('items').select('*', { count: 'exact' }).order('name', { ascending: true });
 
   if (filters.q) {
     query = query.or(
@@ -200,10 +195,10 @@ export async function queryCatalogItems(
 }
 
 export async function queryCatalogCategories(
-  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  db: ServerDbClient,
   filters: CatalogCategoriesFilterState,
 ): Promise<CatalogCategoriesResponse> {
-  let query = supabase
+  let query = db
     .from('categories')
     .select('*', { count: 'exact' })
     .order('name', { ascending: true });
@@ -236,13 +231,10 @@ export async function queryCatalogCategories(
 }
 
 export async function queryCatalogUnits(
-  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  db: ServerDbClient,
   filters: CatalogUnitsFilterState,
 ): Promise<CatalogUnitsResponse> {
-  let query = supabase
-    .from('units')
-    .select('*', { count: 'exact' })
-    .order('name', { ascending: true });
+  let query = db.from('units').select('*', { count: 'exact' }).order('name', { ascending: true });
 
   if (filters.q) {
     query = query.or(

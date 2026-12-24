@@ -2,7 +2,7 @@ import { CanteensPanel } from '@/components/canteens/canteens-panel';
 import { requireSessionProfile } from '@/lib/auth/server';
 import { parseCanteenFilters, queryCanteens } from '@/lib/master-data/canteens';
 import { WEB_PORTAL_ROLES } from '@/lib/rbac';
-import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { createServerDbClient } from '@/lib/db/server';
 
 export default async function CanteensPage({
   searchParams,
@@ -18,8 +18,8 @@ export default async function CanteensPage({
     }
   }
 
-  const supabase = await createSupabaseServerClient();
-  const initialData = await queryCanteens(supabase, parseCanteenFilters(urlParams));
+  const db = await createServerDbClient();
+  const initialData = await queryCanteens(db, parseCanteenFilters(urlParams));
 
   return <CanteensPanel initialData={initialData} />;
 }

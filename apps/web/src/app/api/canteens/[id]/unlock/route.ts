@@ -13,7 +13,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
     return NextResponse.json({ error: 'Invalid canteen ID' }, { status: 400 });
   }
 
-  const { data, error } = await auth.supabase.rpc('unlock_canteen', {
+  const { data, error } = await auth.db.rpc('unlock_canteen', {
     p_id: id,
   });
 

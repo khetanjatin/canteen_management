@@ -8,7 +8,7 @@ export async function POST() {
     return auth.response;
   }
 
-  const { data, error } = await auth.supabase.rpc('evaluate_alerts_now');
+  const { data, error } = await auth.db.rpc('evaluate_alerts_now');
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 400 });
   }

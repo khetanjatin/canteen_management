@@ -698,7 +698,7 @@ export function BackupsPanel({ initialData }: { initialData: BackupsDashboardPay
         <CardHeader>
           <CardTitle>Backup Run Timeline</CardTitle>
           <CardDescription>
-            Recorded runs from <code>backup_runs</code> stored privately in Supabase Storage.
+            Recorded runs from <code>backup_runs</code> stored privately in local backup storage.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">

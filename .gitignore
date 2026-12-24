@@ -9,6 +9,7 @@ out/
 .next/
 .expo/
 .turbo/
+data/
 *.tsbuildinfo
 next-env.d.ts
 expo-env.d.ts

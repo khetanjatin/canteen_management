@@ -9,7 +9,7 @@ import type {
   Staff,
   StatutoryRule,
 } from '@gla-canteen/shared';
-import type { createSupabaseServerClient } from '@/lib/supabase/server';
+import type { ServerDbClient } from '@/lib/db/server';
 import { loadWorkspaceClockContext } from '@/lib/workspace/server-time';
 import { normalizeMonthFirstDay, parsePayrollTab, type PayrollSectionTab } from './helpers';
 
@@ -268,7 +268,7 @@ export function parsePayrollFilters(
 }
 
 export async function loadPayrollModuleData(
-  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  db: ServerDbClient,
   searchParams: { get: (name: string) => string | null },
 ): Promise<PayrollModulePayload> {
   const [
@@ -280,28 +280,28 @@ export async function loadPayrollModuleData(
     { data: statutoryRows, error: statErr },
     { data: runRows, error: runErr },
   ] = await Promise.all([
-    loadWorkspaceClockContext(supabase),
-    supabase
+    loadWorkspaceClockContext(db),
+    db
       .from('app_settings')
       .select('value')
       .eq('key', 'payroll_unmarked_attendance_mode')
       .maybeSingle(),
-    supabase
+    db
       .from('canteens')
       .select('id, name, type, is_active')
       .order('type', { ascending: true })
       .order('name', { ascending: true }),
-    supabase
+    db
       .from('staff')
       .select('id, employee_code, name, designation, canteen_id, is_active, joined_on, left_on')
       .order('employee_code', { ascending: true }),
-    supabase.from('salary_structures').select('*').order('effective_from', { ascending: false }),
-    supabase
+    db.from('salary_structures').select('*').order('effective_from', { ascending: false }),
+    db
       .from('statutory_rules')
       .select('*')
       .order('code', { ascending: true })
       .order('effective_from', { ascending: false }),
-    supabase
+    db
       .from('payroll_runs')
       .select('*')
       .order('month', { ascending: false })
@@ -326,11 +326,11 @@ export async function loadPayrollModuleData(
   const attendanceMode: 'block' | 'warn' = modeSetting?.value === 'warn' ? 'warn' : 'block';
 
   const [{ data: advRaw, error: advErr }, runDetailsResult] = await Promise.all([
-    supabase.rpc('get_advances_overview', {
+    db.rpc('get_advances_overview', {
       p_canteen_id: filters.canteenId === 'all' ? undefined : filters.canteenId,
     }),
     filters.runId
-      ? supabase.rpc('get_payroll_run_details', { p_run_id: filters.runId })
+      ? db.rpc('get_payroll_run_details', { p_run_id: filters.runId })
       : Promise.resolve({ data: null, error: null }),
   ]);
 

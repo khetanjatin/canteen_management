@@ -11,7 +11,7 @@ import {
   queryCatalogUnits,
 } from '@/lib/master-data/catalog';
 import { WEB_PORTAL_ROLES } from '@/lib/rbac';
-import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { createServerDbClient } from '@/lib/db/server';
 
 export default async function CatalogPage({
   searchParams,
@@ -30,21 +30,15 @@ export default async function CatalogPage({
   const activeTab = parseCatalogTab(urlParams.get('tab'));
   const emptyParams = new URLSearchParams();
 
-  const supabase = await createSupabaseServerClient();
+  const db = await createServerDbClient();
   const [options, itemsData, categoriesData, unitsData] = await Promise.all([
-    queryCatalogOptions(supabase),
-    queryCatalogItems(
-      supabase,
-      parseCatalogItemFilters(activeTab === 'items' ? urlParams : emptyParams),
-    ),
+    queryCatalogOptions(db),
+    queryCatalogItems(db, parseCatalogItemFilters(activeTab === 'items' ? urlParams : emptyParams)),
     queryCatalogCategories(
-      supabase,
+      db,
       parseCatalogCategoryFilters(activeTab === 'categories' ? urlParams : emptyParams),
     ),
-    queryCatalogUnits(
-      supabase,
-      parseCatalogUnitFilters(activeTab === 'units' ? urlParams : emptyParams),
-    ),
+    queryCatalogUnits(db, parseCatalogUnitFilters(activeTab === 'units' ? urlParams : emptyParams)),
   ]);
 
   return (

@@ -1,7 +1,8 @@
+import { changeOwnPasswordPg, getPgPool } from '@gla-canteen/db';
+import { ChangePasswordSchema } from '@gla-canteen/shared';
 import { NextResponse } from 'next/server';
-import { ChangePasswordSchema, changeOwnPassword } from '@gla-canteen/shared';
 import { requireApiRole } from '@/lib/auth/server';
-import { getPublicSupabaseEnv } from '@/lib/env';
+import { getDatabaseUrl } from '@/lib/env';
 import { WEB_PORTAL_ROLES } from '@/lib/rbac';
 
 export async function POST(request: Request) {
@@ -23,16 +24,8 @@ export async function POST(request: Request) {
   }
 
   try {
-    const { supabaseUrl, supabaseAnonKey } = getPublicSupabaseEnv();
-    await changeOwnPassword(
-      {
-        supabaseUrl,
-        anonKey: supabaseAnonKey,
-        accessToken: auth.accessToken,
-      },
-      parsed.data,
-    );
-
+    const pool = getPgPool(getDatabaseUrl());
+    await changeOwnPasswordPg(pool, auth.profile.id, parsed.data);
     return NextResponse.json({ ok: true });
   } catch (err) {
     return NextResponse.json(

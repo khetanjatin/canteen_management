@@ -12,9 +12,8 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@gla-canteen/db": "workspace:*",
     "@gla-canteen/shared": "workspace:*",
-    "@supabase/ssr": "^0.12.7",
-    "@supabase/supabase-js": "^2.120.1",
     "@tanstack/react-table": "^8.21.3",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",

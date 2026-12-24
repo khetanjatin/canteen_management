@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { AppSettingsMap, CanteenSupabaseClient } from '@gla-canteen/shared';
+import type { AppSettingsMap, CanteenDbClient } from '@gla-canteen/shared';
 import { DEFAULT_SETTINGS } from '@gla-canteen/shared';
 import type { EmailSender } from './email.js';
 import { evaluateAlertsJob } from './jobs/alerts.js';
@@ -20,7 +20,7 @@ describe('evaluateAlertsJob', () => {
       'late_count_month:s1:2026-12', // already open -> must be deduped
     ]);
 
-    const supabase = {
+    const db = {
       from(table: string) {
         if (table === 'alert_rules') {
           return {
@@ -157,7 +157,7 @@ describe('evaluateAlertsJob', () => {
         return { select: async () => ({ data: [], error: null }) };
       },
       rpc: async () => ({ data: 'smtp-secret', error: null }),
-    } as unknown as CanteenSupabaseClient;
+    } as unknown as CanteenDbClient;
 
     const sentSubjects: string[] = [];
     const emailSender: EmailSender = {
@@ -174,7 +174,7 @@ describe('evaluateAlertsJob', () => {
     };
 
     const res = await evaluateAlertsJob({
-      supabase,
+      db,
       emailSender,
       settings,
       encryptionKey: 'enc',

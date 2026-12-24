@@ -9,7 +9,7 @@ import type {
   StaffTransfer,
 } from '@gla-canteen/shared';
 import { buildPaginationMeta, parsePaginationParams, type PaginationMeta } from '@/lib/pagination';
-import type { createSupabaseServerClient } from '@/lib/supabase/server';
+import type { ServerDbClient } from '@/lib/db/server';
 import { loadWorkspaceClockContext } from '@/lib/workspace/server-time';
 import {
   buildMonthDayColumns,
@@ -174,7 +174,7 @@ export function parseStaffModuleFilters(
 }
 
 export async function loadStaffModuleData(
-  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  db: ServerDbClient,
   searchParams: { get: (name: string) => string | null },
 ): Promise<StaffModulePayload> {
   const [
@@ -186,21 +186,21 @@ export async function loadStaffModuleData(
     { data: profileRows, error: profErr },
     { data: allStaffRows, error: staffErr },
   ] = await Promise.all([
-    loadWorkspaceClockContext(supabase),
-    supabase.rpc('get_operational_thresholds'),
-    supabase
+    loadWorkspaceClockContext(db),
+    db.rpc('get_operational_thresholds'),
+    db
       .from('canteens')
       .select('id, name, type, is_locked, lock_reason, is_active')
       .order('type', { ascending: false })
       .order('name', { ascending: true }),
-    supabase.from('shifts').select('*').order('name', { ascending: true }),
-    supabase.from('leave_types').select('*').order('name', { ascending: true }),
-    supabase
+    db.from('shifts').select('*').order('name', { ascending: true }),
+    db.from('leave_types').select('*').order('name', { ascending: true }),
+    db
       .from('profiles')
       .select('id, username, name, role, is_active')
       .eq('is_active', true)
       .order('username', { ascending: true }),
-    supabase.from('staff').select('*').order('employee_code', { ascending: true }),
+    db.from('staff').select('*').order('employee_code', { ascending: true }),
   ]);
 
   if (cantErr) throw new Error(`Failed loading canteens: ${cantErr.message}`);
@@ -282,24 +282,24 @@ export async function loadStaffModuleData(
     { data: payrollRunRows },
     { data: attAuditRaw },
   ] = await Promise.all([
-    supabase
+    db
       .from('leave_allocations')
       .select('staff_id, leave_type_id, year, days')
       .eq('year', filters.leaveYear),
-    supabase
+    db
       .from('attendance')
       .select('staff_id, leave_type_id')
       .eq('status', 'leave')
       .gte('business_date', leaveYearStart)
       .lte('business_date', leaveYearEnd),
-    supabase
+    db
       .from('holidays')
       .select('*')
       .gte('holiday_date', holidayYearStart)
       .lte('holiday_date', holidayYearEnd)
       .order('holiday_date', { ascending: true }),
     filters.attCanteenId
-      ? supabase
+      ? db
           .from('attendance')
           .select('*')
           .eq('canteen_id', filters.attCanteenId)
@@ -307,14 +307,14 @@ export async function loadStaffModuleData(
           .lte('business_date', monthEnd)
       : Promise.resolve({ data: [], error: null }),
     filters.attCanteenId
-      ? supabase
+      ? db
           .from('payroll_runs')
           .select('status, canteen_id')
           .eq('month', monthStart)
           .or(`canteen_id.eq.${filters.attCanteenId},canteen_id.is.null`)
       : Promise.resolve({ data: [] }),
     filters.attCanteenId
-      ? supabase.rpc('get_attendance_audit_history', {
+      ? db.rpc('get_attendance_audit_history', {
           p_canteen_id: filters.attCanteenId,
           p_month: monthStart,
           p_limit: 100,
@@ -331,7 +331,7 @@ export async function loadStaffModuleData(
   const attMonthYear = Number(filters.attMonth.slice(0, 4));
   let attMonthHolidays = holidayRows ?? [];
   if (attMonthYear !== filters.holidayYear) {
-    const { data: extraHols } = await supabase
+    const { data: extraHols } = await db
       .from('holidays')
       .select('*')
       .gte('holiday_date', monthStart)

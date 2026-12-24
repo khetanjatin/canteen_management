@@ -1,14 +1,16 @@
+import fs from 'node:fs/promises';
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
+import { verifyAuthToken } from '@gla-canteen/db';
 import {
   parseSettingsRows,
   type AppSettingsMap,
-  type CanteenSupabaseClient,
+  type CanteenDbClient,
   type Json,
 } from '@gla-canteen/shared';
 import { z } from 'zod';
 import { ConfirmationTokenStore, hashFingerprint } from './confirm-tokens.js';
 import { resolveSmtpConfig, type EmailSender } from './email.js';
-import { parseBackupArchiveOrJson, runBackupJob } from './jobs/backup.js';
+import { parseBackupArchiveOrJson, resolveBackupFilePath, runBackupJob } from './jobs/backup.js';
 import type { Logger } from './logger.js';
 
 const MAX_BODY_BYTES = 25 * 1024 * 1024; // 25 MiB
@@ -75,7 +77,8 @@ async function readBodyBuffer(req: IncomingMessage): Promise<Buffer> {
 
 async function requireSuperAdmin(
   req: IncomingMessage,
-  supabase: CanteenSupabaseClient,
+  db: CanteenDbClient,
+  authJwtSecret: string,
 ): Promise<{ id: string; username: string }> {
   const header = req.headers.authorization;
   if (!header || !header.startsWith('Bearer ')) {
@@ -86,18 +89,15 @@ async function requireSuperAdmin(
     throw new HttpError(401, 'Authentication required');
   }
 
-  const {
-    data: { user },
-    error: userErr,
-  } = await supabase.auth.getUser(token);
-  if (userErr || !user) {
+  const claims = verifyAuthToken(token, authJwtSecret, 'access');
+  if (!claims) {
     throw new HttpError(401, 'Invalid or expired session');
   }
 
-  const { data: profile, error: profErr } = await supabase
+  const { data: profile, error: profErr } = await db
     .from('profiles')
     .select('id, username, role, is_active')
-    .eq('id', user.id)
+    .eq('id', claims.sub)
     .single();
 
   if (profErr || !profile || !profile.is_active) {
@@ -110,8 +110,8 @@ async function requireSuperAdmin(
   return { id: profile.id, username: profile.username };
 }
 
-async function loadSettings(supabase: CanteenSupabaseClient): Promise<AppSettingsMap> {
-  const { data, error } = await supabase.from('app_settings').select('key, value');
+async function loadSettings(db: CanteenDbClient): Promise<AppSettingsMap> {
+  const { data, error } = await db.from('app_settings').select('key, value');
   if (error) {
     throw new HttpError(500, `Failed loading settings: ${error.message}`);
   }
@@ -119,10 +119,11 @@ async function loadSettings(supabase: CanteenSupabaseClient): Promise<AppSetting
 }
 
 export interface WorkerHttpServerDeps {
-  supabase: CanteenSupabaseClient;
+  db: CanteenDbClient;
+  authJwtSecret: string;
   emailSender: EmailSender;
   encryptionKey: string;
-  bucket: string;
+  backupDir: string;
   smtpFallback: {
     host: string;
     port?: number;
@@ -156,10 +157,10 @@ export function createWorkerHttpServer(deps: WorkerHttpServerDeps): http.Server 
       }
 
       // All operational endpoints require a verified super_admin JWT
-      const caller = await requireSuperAdmin(req, deps.supabase);
+      const caller = await requireSuperAdmin(req, deps.db, deps.authJwtSecret);
 
       if (method === 'GET' && path === '/backup/runs') {
-        const { data, error } = await deps.supabase
+        const { data, error } = await deps.db
           .from('backup_runs')
           .select('*')
           .order('started_at', { ascending: false })
@@ -172,14 +173,14 @@ export function createWorkerHttpServer(deps: WorkerHttpServerDeps): http.Server 
       }
 
       if (method === 'POST' && path === '/backup/run-now') {
-        const settings = await loadSettings(deps.supabase);
+        const settings = await loadSettings(deps.db);
         const result = await runBackupJob({
-          supabase: deps.supabase,
+          db: deps.db,
           emailSender: deps.emailSender,
           settings,
           encryptionKey: deps.encryptionKey,
           smtpFallback: deps.smtpFallback,
-          bucket: deps.bucket,
+          backupDir: deps.backupDir,
           trigger: 'manual',
           triggeredBy: caller.id,
           now: nowFn(),
@@ -197,7 +198,7 @@ export function createWorkerHttpServer(deps: WorkerHttpServerDeps): http.Server 
           throw new HttpError(400, 'Invalid test-email payload');
         }
 
-        const settings = await loadSettings(deps.supabase);
+        const settings = await loadSettings(deps.db);
         const recipients = parsed.data.recipient
           ? [parsed.data.recipient]
           : settings.backup_recipients;
@@ -207,7 +208,7 @@ export function createWorkerHttpServer(deps: WorkerHttpServerDeps): http.Server 
         }
 
         const smtpConfig = await resolveSmtpConfig({
-          supabase: deps.supabase,
+          db: deps.db,
           settings,
           encryptionKey: deps.encryptionKey,
           fallback: deps.smtpFallback,
@@ -303,13 +304,10 @@ export function createWorkerHttpServer(deps: WorkerHttpServerDeps): http.Server 
           throw new HttpError(403, 'Invalid, expired, or mismatched confirmation_token');
         }
 
-        const { data: restored, error: restoreErr } = await deps.supabase.rpc(
-          'restore_backup_snapshot',
-          {
-            p_payload: snapshot as unknown as Json,
-            p_actor: caller.id,
-          },
-        );
+        const { data: restored, error: restoreErr } = await deps.db.rpc('restore_backup_snapshot', {
+          p_payload: snapshot as unknown as Json,
+          p_actor: caller.id,
+        });
         if (restoreErr) {
           throw new HttpError(400, `Restore failed: ${restoreErr.message}`);
         }
@@ -337,10 +335,9 @@ export function createWorkerHttpServer(deps: WorkerHttpServerDeps): http.Server 
         const fingerprint = hashFingerprint(cutoff_date);
 
         if (!confirmation_token) {
-          const { data: preview, error: prevErr } = await deps.supabase.rpc(
-            'preview_purge_old_data',
-            { p_cutoff_date: cutoff_date },
-          );
+          const { data: preview, error: prevErr } = await deps.db.rpc('preview_purge_old_data', {
+            p_cutoff_date: cutoff_date,
+          });
           if (prevErr) {
             throw new HttpError(400, prevErr.message);
           }
@@ -369,7 +366,7 @@ export function createWorkerHttpServer(deps: WorkerHttpServerDeps): http.Server 
           throw new HttpError(403, 'Invalid, expired, or mismatched confirmation_token');
         }
 
-        const { data: purged, error: purgeErr } = await deps.supabase.rpc('purge_old_data', {
+        const { data: purged, error: purgeErr } = await deps.db.rpc('purge_old_data', {
           p_cutoff_date: cutoff_date,
           p_actor: caller.id,
         });
@@ -386,7 +383,7 @@ export function createWorkerHttpServer(deps: WorkerHttpServerDeps): http.Server 
         const reqUrl = new URL(req.url ?? '/backup/download', 'http://127.0.0.1');
         const runId = reqUrl.searchParams.get('runId');
 
-        let runQuery = deps.supabase
+        let runQuery = deps.db
           .from('backup_runs')
           .select('id, storage_path, status')
           .eq('status', 'success')
@@ -404,14 +401,14 @@ export function createWorkerHttpServer(deps: WorkerHttpServerDeps): http.Server 
           throw new HttpError(404, 'No downloadable backup archive found');
         }
 
-        const { data: blob, error: dlErr } = await deps.supabase.storage
-          .from(deps.bucket)
-          .download(runRow.storage_path);
-        if (dlErr || !blob) {
-          throw new HttpError(404, dlErr?.message ?? 'Backup archive missing from storage');
+        const fullFilePath = resolveBackupFilePath(deps.backupDir, runRow.storage_path);
+        let buffer: Buffer;
+        try {
+          buffer = await fs.readFile(fullFilePath);
+        } catch {
+          throw new HttpError(404, 'Backup archive missing on disk');
         }
 
-        const buffer = Buffer.from(await blob.arrayBuffer());
         const filename = runRow.storage_path.split('/').pop() ?? 'backup.zip';
         res.writeHead(200, {
           'Content-Type': 'application/zip',
@@ -435,11 +432,10 @@ export function createWorkerHttpServer(deps: WorkerHttpServerDeps): http.Server 
           throw new HttpError(400, parsed.error.issues[0]?.message ?? 'Invalid clear request');
         }
 
-        const settings = await loadSettings(deps.supabase);
+        const settings = await loadSettings(deps.db);
         const requireSecond = settings.require_second_super_admin_for_clear;
 
-        const { data: dryRunCounts, error: prevErr } =
-          await deps.supabase.rpc('preview_clear_all_data');
+        const { data: dryRunCounts, error: prevErr } = await deps.db.rpc('preview_clear_all_data');
         if (prevErr) {
           throw new HttpError(500, prevErr.message);
         }
@@ -447,7 +443,7 @@ export function createWorkerHttpServer(deps: WorkerHttpServerDeps): http.Server 
         const expiresAt = new Date(nowFn().getTime() + 15 * 60_000).toISOString();
         const initialStatus = requireSecond ? 'pending_approval' : 'approved';
 
-        const { data: reqRow, error: insErr } = await deps.supabase
+        const { data: reqRow, error: insErr } = await deps.db
           .from('clear_data_requests')
           .insert({
             requested_by: caller.id,
@@ -502,7 +498,7 @@ export function createWorkerHttpServer(deps: WorkerHttpServerDeps): http.Server 
           throw new HttpError(400, 'Invalid request_id');
         }
 
-        const { data: existing, error: fetchErr } = await deps.supabase
+        const { data: existing, error: fetchErr } = await deps.db
           .from('clear_data_requests')
           .select('*')
           .eq('id', parsed.data.request_id)
@@ -518,14 +514,14 @@ export function createWorkerHttpServer(deps: WorkerHttpServerDeps): http.Server 
           throw new HttpError(400, `Request status is ${existing.status}`);
         }
         if (new Date(existing.expires_at).getTime() <= nowFn().getTime()) {
-          await deps.supabase
+          await deps.db
             .from('clear_data_requests')
             .update({ status: 'expired' })
             .eq('id', existing.id);
           throw new HttpError(400, 'Request has expired');
         }
 
-        const { data: updated, error: updErr } = await deps.supabase
+        const { data: updated, error: updErr } = await deps.db
           .from('clear_data_requests')
           .update({
             approved_by: caller.id,
@@ -561,8 +557,8 @@ export function createWorkerHttpServer(deps: WorkerHttpServerDeps): http.Server 
           throw new HttpError(400, 'Invalid request_id');
         }
 
-        const settings = await loadSettings(deps.supabase);
-        const { data: existing, error: fetchErr } = await deps.supabase
+        const settings = await loadSettings(deps.db);
+        const { data: existing, error: fetchErr } = await deps.db
           .from('clear_data_requests')
           .select('*')
           .eq('id', parsed.data.request_id)
@@ -581,7 +577,7 @@ export function createWorkerHttpServer(deps: WorkerHttpServerDeps): http.Server 
           throw new HttpError(403, 'Second super_admin approval is required');
         }
         if (new Date(existing.expires_at).getTime() <= nowFn().getTime()) {
-          await deps.supabase
+          await deps.db
             .from('clear_data_requests')
             .update({ status: 'expired' })
             .eq('id', existing.id);
@@ -624,13 +620,10 @@ export function createWorkerHttpServer(deps: WorkerHttpServerDeps): http.Server 
           throw new HttpError(403, 'Invalid, expired, or mismatched confirmation_token');
         }
 
-        const { data: cleared, error: clearErr } = await deps.supabase.rpc(
-          'execute_clear_all_data',
-          {
-            p_request_id: parsed.data.request_id,
-            p_actor: caller.id,
-          },
-        );
+        const { data: cleared, error: clearErr } = await deps.db.rpc('execute_clear_all_data', {
+          p_request_id: parsed.data.request_id,
+          p_actor: caller.id,
+        });
         if (clearErr) {
           throw new HttpError(403, clearErr.message);
         }

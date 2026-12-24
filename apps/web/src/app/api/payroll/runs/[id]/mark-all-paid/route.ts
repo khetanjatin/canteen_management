@@ -23,7 +23,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     );
   }
 
-  const { data, error } = await auth.supabase.rpc('mark_run_all_paid', {
+  const { data, error } = await auth.db.rpc('mark_run_all_paid', {
     p_run_id: id,
     p_paid_on: parsed.data.paid_on ?? undefined,
   });

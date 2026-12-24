@@ -1,4 +1,4 @@
-import type { CanteenSupabaseClient } from '@gla-canteen/shared';
+import type { CanteenDbClient } from '@gla-canteen/shared';
 import type { Logger } from '../logger.js';
 
 export interface AutoUnlockResult {
@@ -7,13 +7,13 @@ export interface AutoUnlockResult {
 }
 
 export async function runAutoUnlockJob(params: {
-  supabase: CanteenSupabaseClient;
+  db: CanteenDbClient;
   logger: Logger;
   reason?: string;
 }): Promise<AutoUnlockResult> {
-  const { supabase, logger, reason = 'Auto-unlock scheduled job' } = params;
+  const { db, logger, reason = 'Auto-unlock scheduled job' } = params;
 
-  const { data, error } = await supabase.rpc('unlock_all_locked_canteens', {
+  const { data, error } = await db.rpc('unlock_all_locked_canteens', {
     p_reason: reason,
   });
 

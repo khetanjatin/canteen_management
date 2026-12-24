@@ -1,4 +1,4 @@
-import type { AppSettingsMap, CanteenSupabaseClient } from '@gla-canteen/shared';
+import type { AppSettingsMap, CanteenDbClient } from '@gla-canteen/shared';
 import nodemailer, { type Transporter } from 'nodemailer';
 
 export interface EmailAttachment {
@@ -59,7 +59,7 @@ export function createNodemailerEmailSender(
 }
 
 export async function resolveSmtpConfig(params: {
-  supabase: CanteenSupabaseClient;
+  db: CanteenDbClient;
   settings: AppSettingsMap;
   encryptionKey: string;
   fallback: {
@@ -70,11 +70,11 @@ export async function resolveSmtpConfig(params: {
     from: string;
   };
 }): Promise<SmtpResolvedConfig> {
-  const { supabase, settings, encryptionKey, fallback } = params;
+  const { db, settings, encryptionKey, fallback } = params;
   let decryptedPass = '';
 
   if (encryptionKey) {
-    const { data, error } = await supabase.rpc('get_decrypted_secret_setting', {
+    const { data, error } = await db.rpc('get_decrypted_secret_setting', {
       p_key: 'smtp_password',
       p_encryption_key: encryptionKey,
     });

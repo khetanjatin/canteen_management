@@ -27,7 +27,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   }
 
   const d = parsed.data;
-  const { data, error } = await auth.supabase.rpc('upsert_holiday', {
+  const { data, error } = await auth.db.rpc('upsert_holiday', {
     p_id: id,
     p_holiday_date: d.holiday_date,
     p_name: d.name,
@@ -52,7 +52,7 @@ export async function DELETE(_request: Request, context: { params: Promise<{ id:
     return NextResponse.json({ error: 'Invalid holiday ID' }, { status: 400 });
   }
 
-  const { data, error } = await auth.supabase.rpc('delete_holiday', { p_id: id });
+  const { data, error } = await auth.db.rpc('delete_holiday', { p_id: id });
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 400 });
   }

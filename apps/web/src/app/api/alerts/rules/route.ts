@@ -21,7 +21,7 @@ export async function POST(request: Request) {
   }
 
   const d = parsed.data;
-  const { data, error } = await auth.supabase.rpc('upsert_alert_rule', {
+  const { data, error } = await auth.db.rpc('upsert_alert_rule', {
     p_key: d.key,
     p_enabled: d.enabled,
     p_config: d.config as unknown as Json,

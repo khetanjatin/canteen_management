@@ -14,15 +14,15 @@ import {
 } from '@gla-canteen/shared';
 import { managerQueryKeys } from '@/hooks/use-manager-queries';
 import { mobileQueryKeys } from '@/lib/query-client';
-import { getMobileSupabaseClient } from '@/lib/supabase';
+import { getMobileApiClient } from '@/lib/api-client';
 
 export function useLockCanteenMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (input: LockCanteenRpcInput) => {
       const parsed = LockCanteenRpcSchema.parse(input);
-      const supabase = getMobileSupabaseClient();
-      const { data, error } = await supabase.rpc('lock_canteen', {
+      const api = getMobileApiClient();
+      const { data, error } = await api.rpc('lock_canteen', {
         p_id: parsed.p_id,
         p_reason: parsed.p_reason ?? undefined,
       });
@@ -41,8 +41,8 @@ export function useUnlockCanteenMutation() {
   return useMutation({
     mutationFn: async (input: UnlockCanteenRpcInput) => {
       const parsed = UnlockCanteenRpcSchema.parse(input);
-      const supabase = getMobileSupabaseClient();
-      const { data, error } = await supabase.rpc('unlock_canteen', {
+      const api = getMobileApiClient();
+      const { data, error } = await api.rpc('unlock_canteen', {
         p_id: parsed.p_id,
       });
       if (error) throw error;
@@ -60,8 +60,8 @@ export function useAdjustStockMutation(canteenId: string) {
   return useMutation({
     mutationFn: async (input: AdjustStockRpcInput) => {
       const parsed = AdjustStockRpcSchema.parse(input);
-      const supabase = getMobileSupabaseClient();
-      const { data, error } = await supabase.rpc('adjust_stock', {
+      const api = getMobileApiClient();
+      const { data, error } = await api.rpc('adjust_stock', {
         p_canteen_id: parsed.p_canteen_id,
         p_item_id: parsed.p_item_id,
         p_new_quantity: parsed.p_new_quantity,
@@ -84,8 +84,8 @@ export function useVerifySaleMutation(canteenId: string) {
   return useMutation({
     mutationFn: async (input: VerifySaleRpcInput): Promise<SaleWithItems> => {
       const parsed = VerifySaleRpcSchema.parse(input);
-      const supabase = getMobileSupabaseClient();
-      const { data, error } = await supabase.rpc('verify_sale', {
+      const api = getMobileApiClient();
+      const { data, error } = await api.rpc('verify_sale', {
         p_sale_id: parsed.p_sale_id,
         p_adjustment: parsed.p_adjustment,
         p_reason: parsed.p_reason ?? undefined,
@@ -106,8 +106,8 @@ export function useUpdateVerificationMutation(canteenId: string) {
   return useMutation({
     mutationFn: async (input: UpdateVerificationRpcInput): Promise<SaleWithItems> => {
       const parsed = UpdateVerificationRpcSchema.parse(input);
-      const supabase = getMobileSupabaseClient();
-      const { data, error } = await supabase.rpc('update_verification', {
+      const api = getMobileApiClient();
+      const { data, error } = await api.rpc('update_verification', {
         p_sale_id: parsed.p_sale_id,
         p_adjustment: parsed.p_adjustment,
         p_reason: parsed.p_reason ?? undefined,

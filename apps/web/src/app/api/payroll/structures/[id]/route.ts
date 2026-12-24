@@ -27,7 +27,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   }
 
   const d = parsed.data;
-  const { data, error } = await auth.supabase.rpc('upsert_salary_structure', {
+  const { data, error } = await auth.db.rpc('upsert_salary_structure', {
     p_id: id,
     p_staff_id: d.staff_id,
     p_effective_from: d.effective_from,
@@ -57,7 +57,7 @@ export async function DELETE(_request: Request, context: { params: Promise<{ id:
     return NextResponse.json({ error: 'Invalid salary structure id' }, { status: 400 });
   }
 
-  const { data, error } = await auth.supabase.rpc('delete_salary_structure', { p_id: id });
+  const { data, error } = await auth.db.rpc('delete_salary_structure', { p_id: id });
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 400 });
   }

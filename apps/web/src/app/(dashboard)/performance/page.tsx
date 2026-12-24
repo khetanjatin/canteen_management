@@ -2,7 +2,7 @@ import { PerformancePanel } from '@/components/performance/performance-panel';
 import { requireSessionProfile } from '@/lib/auth/server';
 import { loadPerformanceModuleData } from '@/lib/performance/server';
 import { WEB_PORTAL_ROLES } from '@/lib/rbac';
-import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { createServerDbClient } from '@/lib/db/server';
 
 export default async function PerformancePage({
   searchParams,
@@ -18,8 +18,8 @@ export default async function PerformancePage({
     }
   }
 
-  const supabase = await createSupabaseServerClient();
-  const initialData = await loadPerformanceModuleData(supabase, urlParams);
+  const db = await createServerDbClient();
+  const initialData = await loadPerformanceModuleData(db, urlParams);
 
   return <PerformancePanel initialData={initialData} basePathRoute="/performance" />;
 }

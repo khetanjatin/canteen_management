@@ -1,7 +1,16 @@
+import {
+  getActiveProfileByIdPg,
+  getPgPool,
+  refreshSessionPg,
+  verifyAuthToken,
+} from '@gla-canteen/db';
 import { NextResponse, type NextRequest } from 'next/server';
-import { createServerClient } from '@supabase/ssr';
-import type { Database } from '@gla-canteen/shared';
-import { getPublicSupabaseEnv } from '@/lib/env';
+import {
+  ACCESS_COOKIE_NAME,
+  REFRESH_COOKIE_NAME,
+  buildSessionCookieEntries,
+} from '@/lib/auth/session';
+import { getAuthJwtSecret, getDatabaseUrl } from '@/lib/env';
 import {
   buildLoginRedirectPath,
   getBasePath,
@@ -18,62 +27,47 @@ function copyCookies(source: NextResponse, target: NextResponse): void {
 }
 
 export async function proxy(request: NextRequest) {
-  let response = NextResponse.next({
+  const effectiveBasePath = request.nextUrl.basePath || getBasePath();
+  const appPathname = stripBasePath(request.nextUrl.pathname, effectiveBasePath);
+  const currentWithSearch = `${appPathname}${request.nextUrl.search}`;
+
+  // Mobile API endpoints authenticate via Bearer JWT inside their own route handlers.
+  if (appPathname === '/api/mobile' || appPathname.startsWith('/api/mobile/')) {
+    return NextResponse.next();
+  }
+
+  const response = NextResponse.next({
     request: {
       headers: request.headers,
     },
   });
 
-  const { supabaseUrl, supabaseAnonKey } = getPublicSupabaseEnv();
-  const supabase = createServerClient<Database>(supabaseUrl, supabaseAnonKey, {
-    cookies: {
-      getAll() {
-        return request.cookies.getAll();
-      },
-      setAll(cookiesToSet) {
-        for (const { name, value } of cookiesToSet) {
-          request.cookies.set(name, value);
-        }
-        response = NextResponse.next({
-          request: {
-            headers: request.headers,
-          },
-        });
-        for (const { name, value, options } of cookiesToSet) {
-          response.cookies.set(name, value, options);
-        }
-      },
-    },
-  });
-
-  // Always verify user and check actual role + active flag from public.profiles (never trust token presence alone)
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const accessToken = request.cookies.get(ACCESS_COOKIE_NAME)?.value ?? '';
+  const refreshToken = request.cookies.get(REFRESH_COOKIE_NAME)?.value ?? '';
+  const secret = getAuthJwtSecret();
 
   let profile: ActiveProfileIdentity | null = null;
-  if (user) {
-    const { data } = await supabase
-      .from('profiles')
-      .select('id, username, name, role, canteen_id, is_active')
-      .eq('id', user.id)
-      .single();
+  const pool = getPgPool(getDatabaseUrl());
 
-    if (data && data.is_active) {
-      profile = {
-        id: data.id,
-        username: data.username,
-        name: data.name,
-        role: data.role,
-        canteen_id: data.canteen_id,
-        is_active: data.is_active,
-      };
+  if (accessToken) {
+    const claims = verifyAuthToken(accessToken, secret, 'access');
+    if (claims) {
+      profile = await getActiveProfileByIdPg(pool, claims.sub);
     }
   }
 
-  const effectiveBasePath = request.nextUrl.basePath || getBasePath();
-  const appPathname = stripBasePath(request.nextUrl.pathname, effectiveBasePath);
-  const currentWithSearch = `${appPathname}${request.nextUrl.search}`;
+  if (!profile && refreshToken) {
+    const refreshed = await refreshSessionPg(pool, secret, refreshToken);
+    if (refreshed) {
+      for (const cookie of buildSessionCookieEntries(refreshed.session)) {
+        response.cookies.set(cookie.name, cookie.value, cookie.options);
+      }
+      profile = {
+        ...refreshed.user,
+        is_active: true,
+      };
+    }
+  }
 
   const decision = evaluateRouteAccess(appPathname, profile);
 

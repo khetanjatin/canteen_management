@@ -14,39 +14,27 @@ import { createChunkedSecureStoreAdapter } from './secure-store-adapter';
 import { compareSemver, evaluateVersionGate } from './version-gate';
 
 describe('mobile env & cleartext protection', () => {
-  it('requires EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY with no defaults', () => {
-    expect(() =>
-      resolveMobileConfig({ supabaseUrl: '', supabaseAnonKey: 'key', isDev: true }),
-    ).toThrow(MobileConfigError);
-    expect(() =>
-      resolveMobileConfig({
-        supabaseUrl: 'http://127.0.0.1:54321',
-        supabaseAnonKey: '',
-        isDev: true,
-      }),
-    ).toThrow(MobileConfigError);
+  it('requires EXPO_PUBLIC_API_URL with no defaults', () => {
+    expect(() => resolveMobileConfig({ apiUrl: '', isDev: true })).toThrow(MobileConfigError);
   });
 
   it('allows http in dev but rejects cleartext http in production builds', () => {
     const devCfg = resolveMobileConfig({
-      supabaseUrl: 'http://127.0.0.1:54321/',
-      supabaseAnonKey: 'anon-key',
+      apiUrl: 'http://127.0.0.1:3000/',
       isDev: true,
     });
-    expect(devCfg.supabaseUrl).toBe('http://127.0.0.1:54321');
+    expect(devCfg.apiUrl).toBe('http://127.0.0.1:3000');
     expect(devCfg.isProductionBuild).toBe(false);
 
     expect(() =>
       resolveMobileConfig({
-        supabaseUrl: 'http://api.canteen.example.com',
-        supabaseAnonKey: 'anon-key',
+        apiUrl: 'http://api.canteen.example.com',
         isDev: false,
       }),
     ).toThrow(/Cleartext HTTP URLs are disallowed/);
 
     const prodCfg = resolveMobileConfig({
-      supabaseUrl: 'https://api.canteen.example.com',
-      supabaseAnonKey: 'anon-key',
+      apiUrl: 'https://api.canteen.example.com',
       isDev: false,
     });
     expect(prodCfg.isProductionBuild).toBe(true);
@@ -149,20 +137,20 @@ describe('role-based expo-router segment guards & global 401 handling', () => {
     ).toBeNull();
   });
 
-  it('triggers global unauthorized callback on HTTP 401 except login-with-username', async () => {
+  it('triggers global unauthorized callback on HTTP 401 except /api/mobile/auth/login', async () => {
     const handler = vi.fn();
     const wrapped = createUnauthorizedAwareFetch(async (input) => {
       const url = String(input);
-      if (url.includes('login-with-username')) {
+      if (url.includes('/api/mobile/auth/login')) {
         return new Response('unauthorized', { status: 401 });
       }
       return new Response('jwt expired', { status: 401 });
     }, handler);
 
-    await wrapped('https://db.example.com/functions/v1/login-with-username');
+    await wrapped('https://api.example.com/api/mobile/auth/login');
     expect(handler).not.toHaveBeenCalled();
 
-    await wrapped('https://db.example.com/rest/v1/canteens');
+    await wrapped('https://api.example.com/api/mobile/db/query');
     expect(handler).toHaveBeenCalledTimes(1);
 
     const listener = vi.fn();

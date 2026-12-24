@@ -18,9 +18,8 @@ import {
   Text,
   useToast,
 } from '@/components/ui';
-import { useCanteenByIdQuery } from '@/hooks/use-canteen-queries';
+import { useCanteenByIdQuery, useChangePasswordMutation } from '@/hooks/use-canteen-queries';
 import { hapticError, hapticSuccess } from '@/lib/haptics';
-import { getMobileSupabaseClient } from '@/lib/supabase';
 import { useAppTheme } from '@/lib/theme';
 import { useAuth } from '@/providers/auth-provider';
 
@@ -30,8 +29,10 @@ export function AccountView() {
   const toast = useToast();
   const { profile, signOut } = useAuth();
   const canteenQuery = useCanteenByIdQuery(profile?.canteen_id);
+  const changePasswordMutation = useChangePasswordMutation();
 
   const [passwordSheetOpen, setPasswordSheetOpen] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [passwordError, setPasswordError] = useState<string | null>(null);
@@ -51,8 +52,18 @@ export function AccountView() {
 
   async function handlePasswordSave() {
     setPasswordError(null);
+    if (!currentPassword) {
+      setPasswordError('Current password is required.');
+      hapticError();
+      return;
+    }
     if (newPassword.length < 8) {
       setPasswordError('Password must be at least 8 characters.');
+      hapticError();
+      return;
+    }
+    if (newPassword === currentPassword) {
+      setPasswordError('New password must differ from current password.');
       hapticError();
       return;
     }
@@ -64,15 +75,13 @@ export function AccountView() {
 
     setUpdatingPassword(true);
     try {
-      const supabase = getMobileSupabaseClient();
-      const { error } = await supabase.auth.updateUser({ password: newPassword });
-      if (error) {
-        setPasswordError(error.message);
-        hapticError();
-        return;
-      }
+      await changePasswordMutation.mutateAsync({
+        current_password: currentPassword,
+        new_password: newPassword,
+      });
       hapticSuccess();
       toast.success('Password updated successfully.');
+      setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
       setPasswordSheetOpen(false);
@@ -204,6 +213,13 @@ export function AccountView() {
         }
       >
         <View style={styles.sheetBody}>
+          <Input
+            label="Current Password"
+            secureTextEntry
+            value={currentPassword}
+            onChangeText={setCurrentPassword}
+            placeholder="Enter current password"
+          />
           <Input
             label="New Password"
             secureTextEntry

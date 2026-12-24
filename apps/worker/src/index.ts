@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { APP_NAME, createCanteenServiceClient } from '@gla-canteen/shared';
+import { createPgPool, createPgServiceClient } from '@gla-canteen/db';
+import { APP_NAME } from '@gla-canteen/shared';
 import { loadConfig } from './config.js';
 import { createNodemailerEmailSender } from './email.js';
 import { createLogger } from './logger.js';
@@ -15,17 +16,15 @@ async function main(): Promise<void> {
   const logger = createLogger();
   const config = loadConfig();
 
-  const supabase = createCanteenServiceClient({
-    supabaseUrl: config.supabaseUrl,
-    serviceRoleKey: config.supabaseServiceRoleKey,
-  });
+  const pool = createPgPool(config.databaseUrl);
+  const db = createPgServiceClient(pool);
   const emailSender = createNodemailerEmailSender();
 
   const scheduler = new WorkerScheduler({
-    supabase,
+    db,
     emailSender,
     encryptionKey: config.appSettingsEncryptionKey,
-    bucket: config.backupStorageBucket,
+    backupDir: config.backupDir,
     smtpFallback: config.smtpFallback,
     instanceId: config.instanceId,
     logger,
@@ -33,10 +32,11 @@ async function main(): Promise<void> {
   });
 
   const server = createWorkerHttpServer({
-    supabase,
+    db,
+    authJwtSecret: config.authJwtSecret,
     emailSender,
     encryptionKey: config.appSettingsEncryptionKey,
-    bucket: config.backupStorageBucket,
+    backupDir: config.backupDir,
     smtpFallback: config.smtpFallback,
     instanceId: config.instanceId,
     logger,
@@ -63,6 +63,7 @@ async function main(): Promise<void> {
     await new Promise<void>((resolve) => {
       server.close(() => resolve());
     });
+    await pool.end().catch(() => {});
 
     logger.info('worker.stopped');
     process.exit(0);

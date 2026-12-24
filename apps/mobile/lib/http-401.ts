@@ -16,11 +16,7 @@ export function emitMobileUnauthorized(): void {
 }
 
 export function isAuthCredentialEndpoint(url: string): boolean {
-  return (
-    url.includes('/functions/v1/login-with-username') ||
-    url.includes('/auth/v1/token') ||
-    url.includes('/auth/v1/logout')
-  );
+  return url.includes('/api/mobile/auth/login');
 }
 
 export function createUnauthorizedAwareFetch(

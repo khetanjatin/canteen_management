@@ -23,7 +23,7 @@ export async function PUT(request: Request) {
   }
 
   const d = parsed.data;
-  const { data, error } = await auth.supabase.rpc('admin_upsert_attendance', {
+  const { data, error } = await auth.db.rpc('admin_upsert_attendance', {
     p_staff_id: d.staff_id,
     p_canteen_id: d.canteen_id,
     p_business_date: d.business_date,
@@ -61,7 +61,7 @@ export async function POST(request: Request) {
       );
     }
     const d = parsed.data;
-    const { data, error } = await auth.supabase.rpc('generate_month_attendance', {
+    const { data, error } = await auth.db.rpc('generate_month_attendance', {
       p_canteen_id: d.canteen_id,
       p_month: d.month,
       p_week_off_days: d.week_off_days,
@@ -83,7 +83,7 @@ export async function POST(request: Request) {
       );
     }
     const d = parsed.data;
-    const { data, error } = await auth.supabase.rpc('bulk_mark_attendance', {
+    const { data, error } = await auth.db.rpc('bulk_mark_attendance', {
       p_canteen_id: d.canteen_id,
       p_dates: d.dates,
       p_status: d.status,

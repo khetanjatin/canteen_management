@@ -14,7 +14,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
     return NextResponse.json({ error: 'Invalid payroll run id' }, { status: 400 });
   }
 
-  const { data, error } = await auth.supabase.rpc('get_payroll_run_details', { p_run_id: id });
+  const { data, error } = await auth.db.rpc('get_payroll_run_details', { p_run_id: id });
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 400 });
   }

@@ -2,7 +2,7 @@ import { StaffPanel } from '@/components/staff/staff-panel';
 import { requireSessionProfile } from '@/lib/auth/server';
 import { WEB_PORTAL_ROLES } from '@/lib/rbac';
 import { loadStaffModuleData } from '@/lib/staff/server';
-import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { createServerDbClient } from '@/lib/db/server';
 
 export default async function StaffPage({
   searchParams,
@@ -18,8 +18,8 @@ export default async function StaffPage({
     }
   }
 
-  const supabase = await createSupabaseServerClient();
-  const initialData = await loadStaffModuleData(supabase, urlParams);
+  const db = await createServerDbClient();
+  const initialData = await loadStaffModuleData(db, urlParams);
 
   return <StaffPanel initialData={initialData} />;
 }

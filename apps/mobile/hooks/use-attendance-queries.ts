@@ -23,7 +23,7 @@ import {
   type RejectedQueueRecord,
 } from '@/lib/attendance-queue';
 import { createMobileTokenStorage } from '@/lib/secure-storage';
-import { getMobileSupabaseClient } from '@/lib/supabase';
+import { getMobileApiClient } from '@/lib/api-client';
 import { useAuth } from '@/providers/auth-provider';
 
 const mobileStorage = createMobileTokenStorage();
@@ -74,8 +74,8 @@ export function useShiftsQuery() {
     enabled: status === 'authenticated',
     staleTime: 5 * 60_000,
     queryFn: async (): Promise<Shift[]> => {
-      const supabase = getMobileSupabaseClient();
-      const { data, error } = await supabase
+      const api = getMobileApiClient();
+      const { data, error } = await api
         .from('shifts')
         .select('*')
         .eq('is_active', true)
@@ -93,8 +93,8 @@ export function useLeaveTypesQuery() {
     enabled: status === 'authenticated',
     staleTime: 5 * 60_000,
     queryFn: async (): Promise<LeaveType[]> => {
-      const supabase = getMobileSupabaseClient();
-      const { data, error } = await supabase
+      const api = getMobileApiClient();
+      const { data, error } = await api
         .from('leave_types')
         .select('*')
         .eq('is_active', true)
@@ -113,8 +113,8 @@ export function useCanteenStaffQuery(canteenId: string | null | undefined) {
     staleTime: 60_000,
     queryFn: async (): Promise<Staff[]> => {
       if (!canteenId) return [];
-      const supabase = getMobileSupabaseClient();
-      let query = supabase.from('staff').select('*');
+      const api = getMobileApiClient();
+      let query = api.from('staff').select('*');
       if (canteenId !== 'ALL') {
         query = query.eq('canteen_id', canteenId);
       }
@@ -133,8 +133,8 @@ export function useDayAttendanceQuery(canteenId: string | null | undefined, busi
     staleTime: 20_000,
     queryFn: async (): Promise<Attendance[]> => {
       if (!canteenId || !businessDate) return [];
-      const supabase = getMobileSupabaseClient();
-      let query = supabase.from('attendance').select('*').eq('business_date', businessDate);
+      const api = getMobileApiClient();
+      let query = api.from('attendance').select('*').eq('business_date', businessDate);
       if (canteenId !== 'ALL') {
         query = query.eq('canteen_id', canteenId);
       }
@@ -153,8 +153,8 @@ export function useDayHolidaysQuery(canteenId: string | null | undefined, busine
     staleTime: 5 * 60_000,
     queryFn: async (): Promise<Holiday[]> => {
       if (!canteenId || !businessDate) return [];
-      const supabase = getMobileSupabaseClient();
-      let query = supabase.from('holidays').select('*').eq('holiday_date', businessDate);
+      const api = getMobileApiClient();
+      let query = api.from('holidays').select('*').eq('holiday_date', businessDate);
       if (canteenId !== 'ALL') {
         query = query.or(`canteen_id.eq.${canteenId},canteen_id.is.null`);
       }
@@ -182,14 +182,14 @@ export function useCanteenLeaveYearQuery(
       if (!canteenId || staffIds.length === 0) {
         return { allocations: [], usedLeaveRows: [] };
       }
-      const supabase = getMobileSupabaseClient();
+      const api = getMobileApiClient();
       const [allocRes, usedRes] = await Promise.all([
-        supabase
+        api
           .from('leave_allocations')
           .select('*')
           .eq('year', year)
           .in('staff_id', [...staffIds]),
-        supabase
+        api
           .from('attendance')
           .select('staff_id, leave_type_id')
           .eq('status', 'leave')
@@ -222,19 +222,19 @@ export function useAdminMonthSummaryQuery(
       openAlerts: Alert[];
     }> => {
       if (!canteenId || !monthYm) return { monthStats: [], openAlerts: [] };
-      const supabase = getMobileSupabaseClient();
+      const api = getMobileApiClient();
       const monthStart = `${monthYm}-01`;
 
       const statsPromise =
         staffIds.length > 0
-          ? supabase
+          ? api
               .from('staff_month_stats')
               .select('*')
               .eq('month', monthStart)
               .in('staff_id', [...staffIds])
           : Promise.resolve({ data: [] as StaffMonthStats[], error: null });
 
-      let alertsQuery = supabase.from('alerts').select('*').is('resolved_at', null);
+      let alertsQuery = api.from('alerts').select('*').is('resolved_at', null);
       if (canteenId !== 'ALL') {
         alertsQuery = alertsQuery.eq('canteen_id', canteenId);
       }
@@ -260,8 +260,8 @@ export function useMyStaffProfileQuery() {
     staleTime: 5 * 60_000,
     queryFn: async (): Promise<Staff | null> => {
       if (!profile?.id) return null;
-      const supabase = getMobileSupabaseClient();
-      const { data, error } = await supabase
+      const api = getMobileApiClient();
+      const { data, error } = await api
         .from('staff')
         .select('*')
         .eq('user_id', profile.id)
@@ -283,8 +283,8 @@ export function useMyAttendanceMonthQuery(staffId: string | null | undefined, mo
     staleTime: 30_000,
     queryFn: async (): Promise<Attendance[]> => {
       if (!staffId) return [];
-      const supabase = getMobileSupabaseClient();
-      const { data, error } = await supabase
+      const api = getMobileApiClient();
+      const { data, error } = await api
         .from('attendance')
         .select('*')
         .eq('staff_id', staffId)
@@ -305,10 +305,10 @@ export function useMyAttendanceMonthQuery(staffId: string | null | undefined, mo
       usedLeaveRows: Pick<Attendance, 'staff_id' | 'leave_type_id'>[];
     }> => {
       if (!staffId) return { allocations: [], usedLeaveRows: [] };
-      const supabase = getMobileSupabaseClient();
+      const api = getMobileApiClient();
       const [allocRes, usedRes] = await Promise.all([
-        supabase.from('leave_allocations').select('*').eq('staff_id', staffId).eq('year', year),
-        supabase
+        api.from('leave_allocations').select('*').eq('staff_id', staffId).eq('year', year),
+        api
           .from('attendance')
           .select('staff_id, leave_type_id')
           .eq('staff_id', staffId)
@@ -335,8 +335,8 @@ export function useMyPayslipsQuery() {
     enabled: status === 'authenticated' && Boolean(profile?.id),
     staleTime: 60_000,
     queryFn: async (): Promise<MyPayslipView[]> => {
-      const supabase = getMobileSupabaseClient();
-      const { data, error } = await supabase.rpc('get_my_payslips');
+      const api = getMobileApiClient();
+      const { data, error } = await api.rpc('get_my_payslips');
       if (error) throw error;
       return Array.isArray(data) ? (data as unknown as MyPayslipView[]) : [];
     },
@@ -377,8 +377,8 @@ export function useAttendanceRetrySubmission(canteenId: string | null | undefine
   );
 
   const submitSinglePayload = useCallback(async (payload: QueuedAttendanceRecord['payload']) => {
-    const supabase = getMobileSupabaseClient();
-    const { error } = await supabase
+    const api = getMobileApiClient();
+    const { error } = await api
       .from('attendance')
       .upsert(payload, { onConflict: 'staff_id,business_date' });
     if (error) throw error;
@@ -441,8 +441,8 @@ export function useAttendanceRetrySubmission(canteenId: string | null | undefine
       businessDate: string,
     ): Promise<{ savedCount: number; queuedCount: number }> => {
       if (payloads.length === 0) return { savedCount: 0, queuedCount: 0 };
-      const supabase = getMobileSupabaseClient();
-      const { error } = await supabase
+      const api = getMobileApiClient();
+      const { error } = await api
         .from('attendance')
         .upsert([...payloads], { onConflict: 'staff_id,business_date' });
 

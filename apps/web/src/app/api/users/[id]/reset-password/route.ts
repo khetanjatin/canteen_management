@@ -1,12 +1,8 @@
+import { adminResetPasswordPg, getPgPool } from '@gla-canteen/db';
+import { AdminResetPasswordSchema, UuidSchema } from '@gla-canteen/shared';
 import { NextResponse } from 'next/server';
-import {
-  AdminResetPasswordSchema,
-  UuidSchema,
-  adminResetUserPassword,
-  createCanteenServiceClient,
-} from '@gla-canteen/shared';
 import { requireApiRole } from '@/lib/auth/server';
-import { getOptionalServiceRoleKey, getPublicSupabaseEnv } from '@/lib/env';
+import { getDatabaseUrl } from '@/lib/env';
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   const auth = await requireApiRole(['super_admin'], '/users');
@@ -36,52 +32,12 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   }
 
   try {
-    const { supabaseUrl, supabaseAnonKey } = getPublicSupabaseEnv();
-    const serviceRoleKey = getOptionalServiceRoleKey();
-
-    if (serviceRoleKey) {
-      const adminClient = createCanteenServiceClient({ supabaseUrl, serviceRoleKey });
-      const { data: targetProfile, error: targetError } = await adminClient
-        .from('profiles')
-        .select('id')
-        .eq('id', id)
-        .single();
-
-      if (targetError || !targetProfile) {
-        return NextResponse.json({ error: 'Target user not found' }, { status: 404 });
-      }
-
-      const { error: updateError } = await adminClient.auth.admin.updateUserById(id, {
-        password: parsed.data.new_password,
-      });
-      if (updateError) {
-        return NextResponse.json({ error: updateError.message }, { status: 400 });
-      }
-
-      await adminClient.from('audit_log').insert({
-        table_name: 'profiles',
-        row_id: id,
-        action: 'ADMIN_PASSWORD_RESET',
-        actor: auth.profile.id,
-      });
-
-      return NextResponse.json({ ok: true, user_id: id });
-    }
-
-    const res = await adminResetUserPassword(
-      {
-        supabaseUrl,
-        anonKey: supabaseAnonKey,
-        accessToken: auth.accessToken,
-      },
-      parsed.data,
-    );
-
+    const pool = getPgPool(getDatabaseUrl());
+    const res = await adminResetPasswordPg(pool, auth.profile, parsed.data);
     return NextResponse.json(res);
   } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Unable to reset user password' },
-      { status: 400 },
-    );
+    const message = err instanceof Error ? err.message : 'Unable to reset password';
+    const status = message.toLowerCase().includes('not found') ? 404 : 400;
+    return NextResponse.json({ error: message }, { status });
   }
 }

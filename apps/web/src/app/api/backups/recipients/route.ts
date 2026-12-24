@@ -25,7 +25,7 @@ export async function PUT(request: Request) {
       return NextResponse.json({ error: 'Invalid policy flag' }, { status: 400 });
     }
 
-    const { error } = await auth.supabase.rpc('save_app_settings', {
+    const { error } = await auth.db.rpc('save_app_settings', {
       p_settings: {
         require_second_super_admin_for_clear:
           parsedPolicy.data.require_second_super_admin_for_clear,
@@ -53,7 +53,7 @@ export async function PUT(request: Request) {
     new Set(parsed.data.backup_recipients.map((email) => email.trim().toLowerCase())),
   );
 
-  const { error } = await auth.supabase.rpc('save_app_settings', {
+  const { error } = await auth.db.rpc('save_app_settings', {
     p_settings: { backup_recipients: uniqueRecipients },
   });
 

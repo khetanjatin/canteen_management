@@ -13,7 +13,7 @@ export async function GET(request: Request) {
   try {
     const url = new URL(request.url);
     const filters = parseCanteenFilters(url.searchParams);
-    const data = await queryCanteens(auth.supabase, filters);
+    const data = await queryCanteens(auth.db, filters);
     return NextResponse.json(data);
   } catch (err) {
     return NextResponse.json(
@@ -42,7 +42,7 @@ export async function POST(request: Request) {
   }
 
   const { name, type, location, contact_number, track_stock, is_active } = parsed.data;
-  const { data, error } = await auth.supabase.rpc('upsert_canteen', {
+  const { data, error } = await auth.db.rpc('upsert_canteen', {
     p_name: name,
     p_type: type,
     p_location: location,

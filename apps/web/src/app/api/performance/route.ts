@@ -11,7 +11,7 @@ export async function GET(request: Request) {
 
   try {
     const url = new URL(request.url);
-    const data = await loadPerformanceModuleData(auth.supabase, url.searchParams);
+    const data = await loadPerformanceModuleData(auth.db, url.searchParams);
     return NextResponse.json(data);
   } catch (err) {
     return NextResponse.json(

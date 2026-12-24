@@ -12,7 +12,7 @@ export async function GET(request: Request) {
 
   try {
     const url = new URL(request.url);
-    const data = await loadStaffModuleData(auth.supabase, url.searchParams);
+    const data = await loadStaffModuleData(auth.db, url.searchParams);
     return NextResponse.json(data);
   } catch (err) {
     return NextResponse.json(
@@ -41,7 +41,7 @@ export async function POST(request: Request) {
   }
 
   const d = parsed.data;
-  const { data, error } = await auth.supabase.rpc('upsert_staff', {
+  const { data, error } = await auth.db.rpc('upsert_staff', {
     p_employee_code: d.employee_code,
     p_name: d.name,
     p_canteen_id: d.canteen_id,

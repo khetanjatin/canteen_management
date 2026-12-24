@@ -13,7 +13,7 @@ import {
   type Staff,
   type StaffMonthStats,
 } from '@gla-canteen/shared';
-import { getMobileSupabaseClient } from '@/lib/supabase';
+import { getMobileApiClient } from '@/lib/api-client';
 import { useAuth } from '@/providers/auth-provider';
 
 export interface AdvanceRecoveryItem {
@@ -183,10 +183,10 @@ export function useAdminStaffDirectoryQuery(monthYm: string) {
       staff: Staff[];
       monthStats: StaffMonthStats[];
     }> => {
-      const supabase = getMobileSupabaseClient();
+      const api = getMobileApiClient();
       const [staffRes, statsRes] = await Promise.all([
-        supabase.from('staff').select('*').order('name'),
-        supabase.from('staff_month_stats').select('*').eq('month', monthStart),
+        api.from('staff').select('*').order('name'),
+        api.from('staff_month_stats').select('*').eq('month', monthStart),
       ]);
       if (staffRes.error) throw staffRes.error;
       if (statsRes.error) throw statsRes.error;
@@ -216,36 +216,36 @@ export function useAdminStaffDetailQuery(staffId: string, monthYm: string) {
       usedLeaveRows: Pick<Attendance, 'staff_id' | 'leave_type_id'>[];
       advances: AdvanceOverviewItem[];
     }> => {
-      const supabase = getMobileSupabaseClient();
+      const api = getMobileApiClient();
       const [staffRes, statsRes, attRes, holRes, allocRes, usedRes, advRes] = await Promise.all([
-        supabase.from('staff').select('*').eq('id', staffId).maybeSingle(),
-        supabase
+        api.from('staff').select('*').eq('id', staffId).maybeSingle(),
+        api
           .from('staff_month_stats')
           .select('*')
           .eq('staff_id', staffId)
           .eq('month', monthStart)
           .maybeSingle(),
-        supabase
+        api
           .from('attendance')
           .select('*')
           .eq('staff_id', staffId)
           .gte('business_date', monthStart)
           .lte('business_date', monthEnd)
           .order('business_date'),
-        supabase
+        api
           .from('holidays')
           .select('*')
           .gte('holiday_date', monthStart)
           .lte('holiday_date', monthEnd),
-        supabase.from('leave_allocations').select('*').eq('staff_id', staffId).eq('year', year),
-        supabase
+        api.from('leave_allocations').select('*').eq('staff_id', staffId).eq('year', year),
+        api
           .from('attendance')
           .select('staff_id, leave_type_id')
           .eq('staff_id', staffId)
           .eq('status', 'leave')
           .gte('business_date', `${year}-01-01`)
           .lte('business_date', `${year}-12-31`),
-        supabase.rpc('get_advances_overview'),
+        api.rpc('get_advances_overview'),
       ]);
 
       if (staffRes.error) throw staffRes.error;
@@ -284,8 +284,8 @@ export function useAdminPayrollRunsQuery() {
     enabled: status === 'authenticated' && profile?.role === 'super_admin',
     staleTime: 60_000,
     queryFn: async (): Promise<PayrollRun[]> => {
-      const supabase = getMobileSupabaseClient();
-      const { data, error } = await supabase
+      const api = getMobileApiClient();
+      const { data, error } = await api
         .from('payroll_runs')
         .select('*')
         .order('month', { ascending: false })
@@ -304,8 +304,8 @@ export function useAdminPayrollRunDetailsQuery(runId: string | null | undefined)
     staleTime: 30_000,
     queryFn: async (): Promise<AdminPayrollRunDetails | null> => {
       if (!runId) return null;
-      const supabase = getMobileSupabaseClient();
-      const { data, error } = await supabase.rpc('get_payroll_run_details', { p_run_id: runId });
+      const api = getMobileApiClient();
+      const { data, error } = await api.rpc('get_payroll_run_details', { p_run_id: runId });
       if (error) throw error;
       return data as unknown as AdminPayrollRunDetails;
     },
@@ -320,8 +320,8 @@ export function useAdminPayslipDetailQuery(payslipId: string | null | undefined)
     staleTime: 60_000,
     queryFn: async (): Promise<AdminPayslipDetailPayload | null> => {
       if (!payslipId) return null;
-      const supabase = getMobileSupabaseClient();
-      const { data, error } = await supabase.rpc('get_payslip_detail', {
+      const api = getMobileApiClient();
+      const { data, error } = await api.rpc('get_payslip_detail', {
         p_payslip_id: payslipId,
       });
       if (error) throw error;
@@ -337,12 +337,12 @@ export function useAdminAlertsInboxQuery() {
     enabled: status === 'authenticated',
     staleTime: 20_000,
     queryFn: async (): Promise<AdminAlertItemView[]> => {
-      const supabase = getMobileSupabaseClient();
+      const api = getMobileApiClient();
       const [alertsRes, staffRes, canteensRes, profilesRes] = await Promise.all([
-        supabase.from('alerts').select('*').order('created_at', { ascending: false }).limit(200),
-        supabase.from('staff').select('id, name, employee_code'),
-        supabase.from('canteens').select('id, name'),
-        supabase.from('profiles').select('id, name, username'),
+        api.from('alerts').select('*').order('created_at', { ascending: false }).limit(200),
+        api.from('staff').select('id, name, employee_code'),
+        api.from('canteens').select('id, name'),
+        api.from('profiles').select('id, name, username'),
       ]);
 
       if (alertsRes.error) throw alertsRes.error;
@@ -372,8 +372,8 @@ export function useEvaluateAlertsMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async () => {
-      const supabase = getMobileSupabaseClient();
-      const { data, error } = await supabase.rpc('evaluate_alerts_now');
+      const api = getMobileApiClient();
+      const { data, error } = await api.rpc('evaluate_alerts_now');
       if (error) throw error;
       return data as unknown as { created_count?: number; evaluated_rules?: number };
     },
@@ -388,8 +388,8 @@ export function useResolveAlertMutation() {
   return useMutation({
     mutationFn: async (input: { alertId: string; note?: string | null }) => {
       const parsed = ResolveAlertSchema.parse({ note: input.note });
-      const supabase = getMobileSupabaseClient();
-      const { data, error } = await supabase.rpc('resolve_alert', {
+      const api = getMobileApiClient();
+      const { data, error } = await api.rpc('resolve_alert', {
         p_alert_id: input.alertId,
         p_note: parsed.note ?? undefined,
       });
@@ -407,8 +407,8 @@ export function useSnoozeAlertMutation() {
   return useMutation({
     mutationFn: async (input: { alertId: string; hours: number }) => {
       const parsed = SnoozeAlertSchema.parse({ hours: input.hours });
-      const supabase = getMobileSupabaseClient();
-      const { data, error } = await supabase.rpc('snooze_alert', {
+      const api = getMobileApiClient();
+      const { data, error } = await api.rpc('snooze_alert', {
         p_alert_id: input.alertId,
         p_snooze_hours: parsed.hours,
       });
@@ -425,8 +425,8 @@ export function useReopenAlertMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (alertId: string) => {
-      const supabase = getMobileSupabaseClient();
-      const { data, error } = await supabase.rpc('reopen_alert', { p_alert_id: alertId });
+      const api = getMobileApiClient();
+      const { data, error } = await api.rpc('reopen_alert', { p_alert_id: alertId });
       if (error) throw error;
       return data;
     },

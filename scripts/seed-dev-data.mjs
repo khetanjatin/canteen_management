@@ -1,17 +1,16 @@
-import { createCanteenServiceClient } from '../packages/shared/dist/index.js';
+import { createPgPool, createPgServiceClient, hashPassword } from '../packages/db/dist/index.js';
 
 function parsePasswordArg(argv) {
   const flag = argv.find((arg) => arg.startsWith('--password='));
   return flag ? flag.slice('--password='.length) : null;
 }
 
-const supabaseUrl = process.env.SUPABASE_URL?.trim();
-const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+const databaseUrl = process.env.DATABASE_URL?.trim();
 const devPassword =
   parsePasswordArg(process.argv.slice(2)) || process.env.DEV_SEED_PASSWORD?.trim();
 
-if (!supabaseUrl || !serviceRoleKey) {
-  console.error('Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY in environment.');
+if (!databaseUrl) {
+  console.error('Missing DATABASE_URL in environment.');
   process.exit(1);
 }
 
@@ -22,10 +21,8 @@ if (!devPassword || devPassword.length < 8) {
   process.exit(1);
 }
 
-const supabase = createCanteenServiceClient({
-  supabaseUrl,
-  serviceRoleKey,
-});
+const pool = createPgPool(databaseUrl);
+const db = createPgServiceClient(pool);
 
 const CANTEENS = {
   main: '10000000-0000-0000-0000-000000000001',
@@ -76,15 +73,16 @@ const SAMPLE_USERS = [
 
 async function ensureUser(userSpec) {
   const internalEmail = `${userSpec.username}@users.glacanteen.local`;
-  const { data: existingProfile } = await supabase
+  const passwordHash = await hashPassword(devPassword);
+
+  const { data: existingProfile } = await db
     .from('profiles')
     .select('id, username, role')
     .eq('username', userSpec.username)
     .maybeSingle();
 
   if (existingProfile) {
-    await supabase.auth.admin.updateUserById(existingProfile.id, { password: devPassword });
-    await supabase
+    await db
       .from('profiles')
       .update({
         name: userSpec.name,
@@ -93,48 +91,45 @@ async function ensureUser(userSpec) {
         is_active: true,
       })
       .eq('id', existingProfile.id);
+
+    await pool.query(
+      `insert into public.user_credentials (user_id, password_hash, updated_at)
+       values ($1, $2, now())
+       on conflict (user_id) do update
+       set password_hash = excluded.password_hash, updated_at = now()`,
+      [existingProfile.id, passwordHash],
+    );
     return existingProfile.id;
   }
 
-  const { data: listedUsers } = await supabase.auth.admin.listUsers({ perPage: 200 });
-  const existingAuthUser = listedUsers?.users?.find((u) => u.email === internalEmail);
-
-  let userId = existingAuthUser?.id;
-  if (!userId) {
-    const { data: createdAuth, error: authErr } = await supabase.auth.admin.createUser({
+  const { data: createdProfile, error: profileErr } = await db
+    .from('profiles')
+    .insert({
+      username: userSpec.username,
+      name: userSpec.name,
       email: internalEmail,
-      password: devPassword,
-      email_confirm: true,
-      user_metadata: { username: userSpec.username, name: userSpec.name },
-    });
-    if (authErr || !createdAuth.user) {
-      throw new Error(`Failed creating auth user ${userSpec.username}: ${authErr?.message}`);
-    }
-    userId = createdAuth.user.id;
-  } else {
-    await supabase.auth.admin.updateUserById(userId, { password: devPassword });
+      role: userSpec.role,
+      canteen_id: userSpec.canteen_id,
+      is_active: true,
+    })
+    .select('id')
+    .single();
+
+  if (profileErr || !createdProfile) {
+    throw new Error(`Failed creating profile ${userSpec.username}: ${profileErr?.message}`);
   }
 
-  const { error: profileErr } = await supabase.from('profiles').upsert({
-    id: userId,
-    username: userSpec.username,
-    name: userSpec.name,
-    email: internalEmail,
-    role: userSpec.role,
-    canteen_id: userSpec.canteen_id,
-    is_active: true,
-  });
+  await pool.query(`insert into public.user_credentials (user_id, password_hash) values ($1, $2)`, [
+    createdProfile.id,
+    passwordHash,
+  ]);
 
-  if (profileErr) {
-    throw new Error(`Failed upserting profile ${userSpec.username}: ${profileErr.message}`);
-  }
-
-  return userId;
+  return createdProfile.id;
 }
 
 async function main() {
   // 1. Ensure extra sample canteen & items exist
-  await supabase.from('canteens').upsert(
+  await db.from('canteens').upsert(
     {
       id: CANTEENS.engBlock,
       name: 'Engineering Block Canteen',
@@ -205,9 +200,9 @@ async function main() {
     },
   ];
 
-  await supabase.from('staff').upsert(sampleStaff, { onConflict: 'id' });
+  await db.from('staff').upsert(sampleStaff, { onConflict: 'id' });
 
-  await supabase.from('salary_structures').upsert(
+  await db.from('salary_structures').upsert(
     [
       {
         id: 'f1000000-0000-0000-0000-000000000001',
@@ -254,10 +249,10 @@ async function main() {
   );
 
   // 4. Seed sample supply & sale for today if none exist yet
-  const { data: serverTime } = await supabase.rpc('get_server_time');
+  const { data: serverTime } = await db.rpc('get_server_time');
   const businessDate = serverTime?.business_date ?? new Date().toISOString().slice(0, 10);
 
-  const { data: existingSupply } = await supabase
+  const { data: existingSupply } = await db
     .from('supplies')
     .select('id')
     .eq('from_canteen_id', CANTEENS.main)
@@ -266,7 +261,7 @@ async function main() {
     .maybeSingle();
 
   if (!existingSupply) {
-    const { data: supplyRow, error: supErr } = await supabase
+    const { data: supplyRow, error: supErr } = await db
       .from('supplies')
       .insert({
         from_canteen_id: CANTEENS.main,
@@ -278,7 +273,7 @@ async function main() {
       .single();
 
     if (!supErr && supplyRow) {
-      await supabase.from('supply_items').insert([
+      await db.from('supply_items').insert([
         {
           supply_id: supplyRow.id,
           item_id: ITEMS.tea,
@@ -305,7 +300,7 @@ async function main() {
   }
 
   // 4b. Seed a sample multi-item sale for Block A today (if none exists yet)
-  const { data: existingSale } = await supabase
+  const { data: existingSale } = await db
     .from('sales')
     .select('id')
     .eq('canteen_id', CANTEENS.blockA)
@@ -313,7 +308,7 @@ async function main() {
     .maybeSingle();
 
   if (!existingSale) {
-    const { data: saleRow, error: saleErr } = await supabase
+    const { data: saleRow, error: saleErr } = await db
       .from('sales')
       .insert({
         canteen_id: CANTEENS.blockA,
@@ -331,7 +326,7 @@ async function main() {
       .single();
 
     if (!saleErr && saleRow) {
-      await supabase.from('sale_items').insert([
+      await db.from('sale_items').insert([
         { sale_id: saleRow.id, item_id: ITEMS.tea, quantity: 20, unit_price: 10 },
         { sale_id: saleRow.id, item_id: ITEMS.samosa, quantity: 4, unit_price: 15 },
         { sale_id: saleRow.id, item_id: ITEMS.vendingCoffee, quantity: 4, unit_price: 15 },
@@ -340,14 +335,14 @@ async function main() {
   }
 
   // 5. Seed sample lock history if none exists yet on Block A or Hostel
-  const { count: lockHistoryCount } = await supabase
+  const { count: lockHistoryCount } = await db
     .from('audit_log')
     .select('*', { count: 'exact', head: true })
     .eq('table_name', 'canteens')
     .in('action', ['LOCK', 'UNLOCK']);
 
   if (!lockHistoryCount) {
-    await supabase.from('audit_log').insert([
+    await db.from('audit_log').insert([
       {
         table_name: 'canteens',
         row_id: CANTEENS.blockA,
@@ -374,7 +369,7 @@ async function main() {
       },
     ]);
 
-    await supabase
+    await db
       .from('canteens')
       .update({
         is_locked: true,
@@ -386,12 +381,10 @@ async function main() {
   }
 
   // 6. Seed sample alerts if none exist
-  const { count: alertCount } = await supabase
-    .from('alerts')
-    .select('*', { count: 'exact', head: true });
+  const { count: alertCount } = await db.from('alerts').select('*', { count: 'exact', head: true });
 
   if (!alertCount) {
-    await supabase.from('alerts').insert([
+    await db.from('alerts').insert([
       {
         rule_key: 'late_count_month',
         staff_id: sampleStaff[1].id,
@@ -410,7 +403,11 @@ async function main() {
   }
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+main()
+  .catch((err) => {
+    console.error(err);
+    process.exitCode = 1;
+  })
+  .finally(async () => {
+    await pool.end().catch(() => {});
+  });

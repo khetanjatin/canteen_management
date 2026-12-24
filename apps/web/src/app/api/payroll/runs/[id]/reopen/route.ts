@@ -25,7 +25,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     );
   }
 
-  const { data, error } = await auth.supabase.rpc('reopen_payroll_run', {
+  const { data, error } = await auth.db.rpc('reopen_payroll_run', {
     p_run_id: parsed.data.p_run_id,
     p_reason: parsed.data.p_reason ?? undefined,
   });
@@ -33,7 +33,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     return NextResponse.json({ error: error.message }, { status: 400 });
   }
 
-  const { data: details, error: detErr } = await auth.supabase.rpc('get_payroll_run_details', {
+  const { data: details, error: detErr } = await auth.db.rpc('get_payroll_run_details', {
     p_run_id: id,
   });
   if (detErr) {

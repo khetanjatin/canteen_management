@@ -14,7 +14,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
     return NextResponse.json({ error: 'Invalid canteen ID' }, { status: 400 });
   }
 
-  const { data, error } = await auth.supabase.rpc('get_canteen_lock_history', {
+  const { data, error } = await auth.db.rpc('get_canteen_lock_history', {
     p_canteen_id: id,
     p_limit: 50,
   });

@@ -26,7 +26,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     );
   }
 
-  const { data, error } = await auth.supabase.rpc('mark_payslip_paid', {
+  const { data, error } = await auth.db.rpc('mark_payslip_paid', {
     p_payslip_id: parsed.data.p_payslip_id,
     p_paid_on: parsed.data.p_paid_on ?? undefined,
   });
@@ -37,7 +37,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const payslipRow = data as { run_id?: string } | null;
   let details = null;
   if (payslipRow?.run_id) {
-    const detRes = await auth.supabase.rpc('get_payroll_run_details', {
+    const detRes = await auth.db.rpc('get_payroll_run_details', {
       p_run_id: payslipRow.run_id,
     });
     details = detRes.data ?? null;

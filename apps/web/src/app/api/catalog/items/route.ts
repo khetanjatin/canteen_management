@@ -12,7 +12,7 @@ export async function GET(request: Request) {
 
   try {
     const url = new URL(request.url);
-    const data = await queryCatalogItems(auth.supabase, parseCatalogItemFilters(url.searchParams));
+    const data = await queryCatalogItems(auth.db, parseCatalogItemFilters(url.searchParams));
     return NextResponse.json(data);
   } catch (err) {
     return NextResponse.json(
@@ -41,7 +41,7 @@ export async function POST(request: Request) {
   }
 
   const { name, name_hindi, description, category_id, unit_id, mrp, is_active } = parsed.data;
-  const { data, error } = await auth.supabase.rpc('upsert_item', {
+  const { data, error } = await auth.db.rpc('upsert_item', {
     p_name: name,
     p_name_hindi: name_hindi ?? undefined,
     p_description: description ?? undefined,

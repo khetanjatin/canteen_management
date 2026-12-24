@@ -1,5 +1,5 @@
 import { buildPaginationMeta, parsePaginationParams, type PaginationMeta } from '@/lib/pagination';
-import type { createSupabaseServerClient } from '@/lib/supabase/server';
+import type { ServerDbClient } from '@/lib/db/server';
 import { isIsoDate, loadWorkspaceClockContext } from '@/lib/workspace/server-time';
 import { computeRecordDiff, summarizeChangedFields, type RecordDiffField } from './diff';
 
@@ -114,19 +114,15 @@ export function parseAuditFilters(params: {
 }
 
 export async function queryAuditLogs(
-  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  db: ServerDbClient,
   searchParams: { get: (name: string) => string | null },
 ): Promise<AuditModulePayload> {
   const filters = parseAuditFilters(searchParams);
 
   const [clock, { data: profileRows }, { data: recentMetaRows }] = await Promise.all([
-    loadWorkspaceClockContext(supabase),
-    supabase.from('profiles').select('id, username, name, role').order('name', { ascending: true }),
-    supabase
-      .from('audit_log')
-      .select('table_name, action')
-      .order('id', { ascending: false })
-      .limit(500),
+    loadWorkspaceClockContext(db),
+    db.from('profiles').select('id, username, name, role').order('name', { ascending: true }),
+    db.from('audit_log').select('table_name, action').order('id', { ascending: false }).limit(500),
   ]);
 
   const { startIso, endExclusiveIso } = localDateToUtcIsoRange(
@@ -135,7 +131,7 @@ export async function queryAuditLogs(
     clock.timezone,
   );
 
-  let query = supabase
+  let query = db
     .from('audit_log')
     .select('*', { count: 'exact' })
     .order('at', { ascending: false })

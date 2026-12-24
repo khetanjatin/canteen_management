@@ -84,7 +84,7 @@ export function normalizeUsername(username: string): string {
 }
 
 /**
- * Maps a username to a synthetic internal email for Supabase Auth.
+ * Maps a username to a synthetic internal email identifier.
  * End users never see or enter this email address.
  */
 export function toInternalEmail(username: string): string {
@@ -116,29 +116,27 @@ export interface HttpFetcher {
   }>;
 }
 
-export interface EdgeFunctionClientConfig {
-  supabaseUrl: string;
-  anonKey: string;
+export interface ApiAuthClientConfig {
+  apiUrl: string;
   accessToken?: string;
   fetchImpl?: HttpFetcher;
 }
 
-async function invokeAuthFunction<TResponse>(
-  config: EdgeFunctionClientConfig,
-  functionName: string,
+async function invokeAuthEndpoint<TResponse>(
+  config: ApiAuthClientConfig,
+  path: string,
   payload: unknown,
 ): Promise<TResponse> {
   const fetcher: HttpFetcher = config.fetchImpl ?? ((url, init) => fetch(url, init));
-  const baseUrl = config.supabaseUrl.replace(/\/+$/, '');
+  const baseUrl = config.apiUrl.replace(/\/+$/, '');
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
-    apikey: config.anonKey,
   };
   if (config.accessToken) {
     headers['Authorization'] = `Bearer ${config.accessToken}`;
   }
 
-  const response = await fetcher(`${baseUrl}/functions/v1/${functionName}`, {
+  const response = await fetcher(`${baseUrl}${path}`, {
     method: 'POST',
     headers,
     body: JSON.stringify(payload),
@@ -146,39 +144,41 @@ async function invokeAuthFunction<TResponse>(
 
   const data = (await response.json().catch(() => ({}))) as { error?: string } & TResponse;
   if (!response.ok) {
-    throw new Error(data.error || `Auth function "${functionName}" failed (${response.status})`);
+    throw new Error(data.error || `Auth request "${path}" failed (${response.status})`);
   }
   return data;
 }
 
 export async function loginWithUsername(
-  config: EdgeFunctionClientConfig,
+  config: ApiAuthClientConfig,
   input: LoginWithUsernameInput,
 ): Promise<UsernameLoginResult> {
   const parsed = LoginWithUsernameSchema.parse(input);
-  return invokeAuthFunction<UsernameLoginResult>(config, 'login-with-username', parsed);
+  return invokeAuthEndpoint<UsernameLoginResult>(config, '/api/mobile/auth/login', parsed);
 }
 
 export async function createUserAccount(
-  config: EdgeFunctionClientConfig & { accessToken: string },
+  config: ApiAuthClientConfig & { accessToken: string },
   input: CreateUserInput,
 ): Promise<{ user: AuthProfileSummary & { is_active: boolean } }> {
   const parsed = CreateUserSchema.parse(input);
-  return invokeAuthFunction(config, 'create-user', parsed);
+  return invokeAuthEndpoint(config, '/api/users', parsed);
 }
 
 export async function changeOwnPassword(
-  config: EdgeFunctionClientConfig & { accessToken: string },
+  config: ApiAuthClientConfig & { accessToken: string },
   input: ChangePasswordInput,
 ): Promise<{ ok: true }> {
   const parsed = ChangePasswordSchema.parse(input);
-  return invokeAuthFunction(config, 'change-password', parsed);
+  return invokeAuthEndpoint(config, '/api/mobile/auth/change-password', parsed);
 }
 
 export async function adminResetUserPassword(
-  config: EdgeFunctionClientConfig & { accessToken: string },
+  config: ApiAuthClientConfig & { accessToken: string },
   input: AdminResetPasswordInput,
 ): Promise<{ ok: true; user_id: string }> {
   const parsed = AdminResetPasswordSchema.parse(input);
-  return invokeAuthFunction(config, 'admin-reset-password', parsed);
+  return invokeAuthEndpoint(config, `/api/users/${parsed.target_user_id}/reset-password`, {
+    new_password: parsed.new_password,
+  });
 }

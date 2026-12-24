@@ -14,9 +14,15 @@ import {
   type AuthProfileSummary,
   type LoginWithUsernameInput,
 } from '@gla-canteen/shared';
+import {
+  clearStoredMobileSession,
+  getMobileApiClient,
+  getStoredMobileSession,
+  onMobileUnauthorized,
+  setStoredMobileSession,
+} from '@/lib/api-client';
 import { getMobileConfig } from '@/lib/config';
 import type { MobileAuthStatus } from '@/lib/routing';
-import { getMobileSupabaseClient, onMobileUnauthorized } from '@/lib/supabase';
 
 interface AuthContextValue {
   status: MobileAuthStatus;
@@ -39,8 +45,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const loadActiveProfile = useCallback(
     async (userId: string): Promise<AuthProfileSummary | null> => {
-      const supabase = getMobileSupabaseClient();
-      const { data, error } = await supabase
+      const api = getMobileApiClient();
+      const { data, error } = await api
         .from('profiles')
         .select('id, username, name, role, canteen_id, is_active')
         .eq('id', userId)
@@ -68,8 +74,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       resettingRef.current = true;
       try {
-        const supabase = getMobileSupabaseClient();
-        await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);
+        await clearStoredMobileSession().catch(() => undefined);
         queryClient.clear();
         setProfile(null);
         setStatus('unauthenticated');
@@ -83,16 +88,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [queryClient],
   );
 
-  // Restore token from expo-secure-store and subscribe to global 401 + auth state changes
   useEffect(() => {
     let mounted = true;
-    const supabase = getMobileSupabaseClient();
 
     async function bootstrapSession() {
       try {
-        const {
-          data: { session },
-        } = await supabase.auth.getSession();
+        const session = await getStoredMobileSession();
 
         if (!mounted) return;
         if (!session?.user) {
@@ -118,50 +119,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     void bootstrapSession();
 
-    const { data: subscription } = supabase.auth.onAuthStateChange((event) => {
-      if (event === 'SIGNED_OUT') {
-        queryClient.clear();
-        setProfile(null);
-        setStatus('unauthenticated');
-      }
-    });
-
     const unsubUnauthorized = onMobileUnauthorized(() => {
       void resetAuthGlobally('Session expired (401). Please sign in again.');
     });
 
     return () => {
       mounted = false;
-      subscription.subscription.unsubscribe();
       unsubUnauthorized();
     };
-  }, [loadActiveProfile, queryClient, resetAuthGlobally]);
+  }, [loadActiveProfile, resetAuthGlobally]);
 
   const signInWithUsername = useCallback(
     async (input: LoginWithUsernameInput): Promise<AuthProfileSummary> => {
       setLastAuthError(null);
       const config = getMobileConfig();
-      const supabase = getMobileSupabaseClient();
 
       const result = await loginWithUsername(
         {
-          supabaseUrl: config.supabaseUrl,
-          anonKey: config.supabaseAnonKey,
+          apiUrl: config.apiUrl,
         },
         input,
       );
 
-      const { error: setErr } = await supabase.auth.setSession({
-        access_token: result.session.access_token,
-        refresh_token: result.session.refresh_token,
-      });
-      if (setErr) {
-        throw new Error(setErr.message);
-      }
+      await setStoredMobileSession(result);
 
       const freshProfile = await loadActiveProfile(result.user.id);
       if (!freshProfile) {
-        await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);
+        await clearStoredMobileSession().catch(() => undefined);
         throw new Error('This account is inactive.');
       }
 
@@ -174,11 +158,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const refreshProfile = useCallback(async (): Promise<AuthProfileSummary | null> => {
-    const supabase = getMobileSupabaseClient();
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-
+    const session = await getStoredMobileSession();
     if (!session?.user) {
       return null;
     }

@@ -15,13 +15,13 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
   }
 
   const [{ data: transfers, error }, { data: canteens }, { data: profiles }] = await Promise.all([
-    auth.supabase
+    auth.db
       .from('staff_transfers')
       .select('*')
       .eq('staff_id', id)
       .order('effective_on', { ascending: false }),
-    auth.supabase.from('canteens').select('id, name'),
-    auth.supabase.from('profiles').select('id, username, name'),
+    auth.db.from('canteens').select('id, name'),
+    auth.db.from('profiles').select('id, username, name'),
   ]);
 
   if (error) {
@@ -63,7 +63,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   }
 
   const d = parsed.data;
-  const { data, error } = await auth.supabase.rpc('transfer_staff', {
+  const { data, error } = await auth.db.rpc('transfer_staff', {
     p_staff_id: d.staff_id,
     p_to_canteen_id: d.to_canteen_id,
     p_effective_on: d.effective_on,

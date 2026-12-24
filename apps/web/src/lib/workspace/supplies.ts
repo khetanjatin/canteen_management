@@ -1,6 +1,6 @@
 import { round2, type Canteen, type Item, type Unit } from '@gla-canteen/shared';
 import { buildPaginationMeta, parsePaginationParams, type PaginationMeta } from '@/lib/pagination';
-import type { createSupabaseServerClient } from '@/lib/supabase/server';
+import type { ServerDbClient } from '@/lib/db/server';
 import {
   resolveDateRangeFromPeriod,
   type DateRangePeriod,
@@ -155,16 +155,16 @@ export function parseSuppliesFilters(
 }
 
 export async function querySuppliesWorkspace(
-  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  db: ServerDbClient,
   canteen: Canteen,
   canteens: Canteen[],
   filters: SuppliesWorkspaceFilters,
   clock: WorkspaceClockContext,
 ): Promise<SuppliesWorkspaceResponse> {
   const [{ data: itemsRows }, { data: unitsRows }, { data: profileRows }] = await Promise.all([
-    supabase.from('items').select('id, name, name_hindi, unit_id').order('name'),
-    supabase.from('units').select('id, abbreviation'),
-    supabase.from('profiles').select('id, username, name'),
+    db.from('items').select('id, name, name_hindi, unit_id').order('name'),
+    db.from('units').select('id, abbreviation'),
+    db.from('profiles').select('id, username, name'),
   ]);
 
   const itemsList = itemsRows ?? [];
@@ -175,7 +175,7 @@ export async function querySuppliesWorkspace(
   const canteenMap = new Map(canteens.map((c) => [c.id, c.name]));
   const profileMap = new Map((profileRows ?? []).map((p) => [p.id, `${p.name} (@${p.username})`]));
 
-  let suppliesQuery = supabase
+  let suppliesQuery = db
     .from('supplies')
     .select('*')
     .gte('business_date', filters.from)
@@ -210,7 +210,7 @@ export async function querySuppliesWorkspace(
   >();
 
   if (supplyIds.length > 0) {
-    const { data: rawLines, error: linesErr } = await supabase
+    const { data: rawLines, error: linesErr } = await db
       .from('supply_items')
       .select('*')
       .in('supply_id', supplyIds)
@@ -353,7 +353,7 @@ export async function querySuppliesWorkspace(
   const monthLines: SupplyDrillDayLine[] = [];
 
   if (effectiveDrillItemId) {
-    let allCanteenSuppliesQuery = supabase.from('supplies').select('*');
+    let allCanteenSuppliesQuery = db.from('supplies').select('*');
     if (filters.direction === 'inbound') {
       allCanteenSuppliesQuery = allCanteenSuppliesQuery.eq('to_canteen_id', canteen.id);
     } else if (filters.direction === 'outbound') {
@@ -371,7 +371,7 @@ export async function querySuppliesWorkspace(
     const allSupplyIds = (allCanteenSupplies ?? []).map((s) => s.id);
 
     if (allSupplyIds.length > 0) {
-      const { data: drillRawLines } = await supabase
+      const { data: drillRawLines } = await db
         .from('supply_items')
         .select('*')
         .in('supply_id', allSupplyIds)

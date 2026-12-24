@@ -27,7 +27,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   }
 
   const d = parsed.data;
-  const { data, error } = await auth.supabase.rpc('save_payslip_line', {
+  const { data, error } = await auth.db.rpc('save_payslip_line', {
     p_payslip_id: id,
     p_kind: d.kind,
     p_label: d.label,
@@ -59,7 +59,7 @@ export async function DELETE(request: Request, context: { params: Promise<{ id: 
     return NextResponse.json({ error: 'Invalid payslip lineId' }, { status: 400 });
   }
 
-  const { data, error } = await auth.supabase.rpc('delete_payslip_line', { p_line_id: lineId });
+  const { data, error } = await auth.db.rpc('delete_payslip_line', { p_line_id: lineId });
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 400 });
   }

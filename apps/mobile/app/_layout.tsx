@@ -17,7 +17,7 @@ import { ToastProvider } from '@/components/ui';
 import { getMobileConfig } from '@/lib/config';
 import { createMobileQueryClient } from '@/lib/query-client';
 import { resolveMobileRedirect } from '@/lib/routing';
-import { emitMobileUnauthorized } from '@/lib/supabase';
+import { emitMobileUnauthorized } from '@/lib/api-client';
 import { useAppTheme } from '@/lib/theme';
 import { AuthProvider, useAuth } from '@/providers/auth-provider';
 import { ServerTimeProvider } from '@/providers/server-time-provider';

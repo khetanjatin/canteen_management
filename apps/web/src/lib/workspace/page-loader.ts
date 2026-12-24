@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import { requireSessionProfile } from '@/lib/auth/server';
 import { WEB_PORTAL_ROLES } from '@/lib/rbac';
-import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { createServerDbClient } from '@/lib/db/server';
 import { parseSalesFilters, querySalesWorkspace } from './sales';
 import { loadWorkspaceClockContext, resolveWorkspaceCanteen } from './server-time';
 import { parseStockFilters, queryStockWorkspace } from './stock';
@@ -28,10 +28,10 @@ export async function loadStockPageData(
     explicitCanteenId ? `/canteens/${explicitCanteenId}/stock` : '/stock',
   );
 
-  const supabase = await createSupabaseServerClient();
+  const db = await createServerDbClient();
   const [{ canteens, selectedCanteen }, clock] = await Promise.all([
-    resolveWorkspaceCanteen(supabase, targetCanteenId),
-    loadWorkspaceClockContext(supabase),
+    resolveWorkspaceCanteen(db, targetCanteenId),
+    loadWorkspaceClockContext(db),
   ]);
 
   if (!selectedCanteen || (explicitCanteenId && selectedCanteen.id !== explicitCanteenId)) {
@@ -39,7 +39,7 @@ export async function loadStockPageData(
   }
 
   return queryStockWorkspace(
-    supabase,
+    db,
     selectedCanteen,
     canteens,
     parseStockFilters(urlParams, clock),
@@ -58,10 +58,10 @@ export async function loadSuppliesPageData(
     explicitCanteenId ? `/canteens/${explicitCanteenId}/supplies` : '/supplies',
   );
 
-  const supabase = await createSupabaseServerClient();
+  const db = await createServerDbClient();
   const [{ canteens, selectedCanteen }, clock] = await Promise.all([
-    resolveWorkspaceCanteen(supabase, targetCanteenId),
-    loadWorkspaceClockContext(supabase),
+    resolveWorkspaceCanteen(db, targetCanteenId),
+    loadWorkspaceClockContext(db),
   ]);
 
   if (!selectedCanteen || (explicitCanteenId && selectedCanteen.id !== explicitCanteenId)) {
@@ -69,7 +69,7 @@ export async function loadSuppliesPageData(
   }
 
   return querySuppliesWorkspace(
-    supabase,
+    db,
     selectedCanteen,
     canteens,
     parseSuppliesFilters(urlParams, clock, selectedCanteen.type),
@@ -88,10 +88,10 @@ export async function loadSalesPageData(
     explicitCanteenId ? `/canteens/${explicitCanteenId}/sales` : '/sales',
   );
 
-  const supabase = await createSupabaseServerClient();
+  const db = await createServerDbClient();
   const [{ canteens, selectedCanteen }, clock] = await Promise.all([
-    resolveWorkspaceCanteen(supabase, targetCanteenId),
-    loadWorkspaceClockContext(supabase),
+    resolveWorkspaceCanteen(db, targetCanteenId),
+    loadWorkspaceClockContext(db),
   ]);
 
   if (!selectedCanteen || (explicitCanteenId && selectedCanteen.id !== explicitCanteenId)) {
@@ -99,7 +99,7 @@ export async function loadSalesPageData(
   }
 
   return querySalesWorkspace(
-    supabase,
+    db,
     selectedCanteen,
     canteens,
     parseSalesFilters(urlParams, clock),

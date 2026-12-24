@@ -17,8 +17,8 @@ export async function GET(request: Request) {
   try {
     const url = new URL(request.url);
     const [data, options] = await Promise.all([
-      queryCatalogUnits(auth.supabase, parseCatalogUnitFilters(url.searchParams)),
-      queryCatalogOptions(auth.supabase),
+      queryCatalogUnits(auth.db, parseCatalogUnitFilters(url.searchParams)),
+      queryCatalogOptions(auth.db),
     ]);
     return NextResponse.json({ ...data, unitOptions: options.unitOptions });
   } catch (err) {
@@ -48,7 +48,7 @@ export async function POST(request: Request) {
   }
 
   const { name, abbreviation, description, is_active } = parsed.data;
-  const { data, error } = await auth.supabase.rpc('upsert_unit', {
+  const { data, error } = await auth.db.rpc('upsert_unit', {
     p_name: name,
     p_abbreviation: abbreviation,
     p_description: description ?? undefined,

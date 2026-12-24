@@ -14,7 +14,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
     return NextResponse.json({ error: 'Invalid alert id' }, { status: 400 });
   }
 
-  const { data, error } = await auth.supabase.rpc('reopen_alert', { p_alert_id: id });
+  const { data, error } = await auth.db.rpc('reopen_alert', { p_alert_id: id });
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 400 });
   }

@@ -26,7 +26,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   }
 
   const d = parsed.data;
-  const { data, error } = await auth.supabase.rpc('upsert_shift', {
+  const { data, error } = await auth.db.rpc('upsert_shift', {
     p_id: id,
     p_name: d.name,
     p_start_time: d.start_time,

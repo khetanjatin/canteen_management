@@ -11,7 +11,7 @@ export async function GET() {
   }
 
   try {
-    const data = await loadSettingsData(auth.supabase);
+    const data = await loadSettingsData(auth.db);
     return NextResponse.json(data);
   } catch (err) {
     return NextResponse.json(
@@ -41,8 +41,8 @@ export async function PUT(request: Request) {
 
   try {
     const { encryptionKey } = getServerSettingsEnv();
-    const saveResult = await saveSettingsViaRpc(auth.supabase, parsed.data, encryptionKey);
-    const data = await loadSettingsData(auth.supabase);
+    const saveResult = await saveSettingsViaRpc(auth.db, parsed.data, encryptionKey);
+    const data = await loadSettingsData(auth.db);
 
     return NextResponse.json({
       ok: true,

@@ -1,4 +1,4 @@
-import { businessDate, type AppSettingsMap, type CanteenSupabaseClient } from '@gla-canteen/shared';
+import { businessDate, type AppSettingsMap, type CanteenDbClient } from '@gla-canteen/shared';
 import { resolveSmtpConfig, type EmailSender } from '../email.js';
 import type { Logger } from '../logger.js';
 
@@ -19,7 +19,7 @@ export interface EvaluateAlertsResult {
 }
 
 export async function evaluateAlertsJob(params: {
-  supabase: CanteenSupabaseClient;
+  db: CanteenDbClient;
   emailSender: EmailSender;
   settings: AppSettingsMap;
   encryptionKey: string;
@@ -34,7 +34,7 @@ export async function evaluateAlertsJob(params: {
   logger: Logger;
 }): Promise<EvaluateAlertsResult> {
   const {
-    supabase,
+    db,
     emailSender,
     settings,
     encryptionKey,
@@ -43,7 +43,7 @@ export async function evaluateAlertsJob(params: {
     logger,
   } = params;
 
-  const { data: rules, error: rulesErr } = await supabase
+  const { data: rules, error: rulesErr } = await db
     .from('alert_rules')
     .select('key, enabled, config, notify_email')
     .eq('enabled', true);
@@ -61,7 +61,7 @@ export async function evaluateAlertsJob(params: {
   const currentYm = today.slice(0, 7);
   const currentMonth = `${currentYm}-01`;
 
-  const { data: staffRows } = await supabase
+  const { data: staffRows } = await db
     .from('staff')
     .select('id, name, canteen_id')
     .eq('is_active', true);
@@ -74,7 +74,7 @@ export async function evaluateAlertsJob(params: {
 
     if (rule.key === 'late_count_month') {
       const maxLate = Number(cfg.max_late ?? 5);
-      const { data: stats } = await supabase
+      const { data: stats } = await db
         .from('staff_month_stats')
         .select('staff_id, late_count')
         .eq('month', currentMonth)
@@ -95,7 +95,7 @@ export async function evaluateAlertsJob(params: {
       }
     } else if (rule.key === 'overtime_spike') {
       const maxOt = Number(cfg.max_overtime_minutes ?? 1800);
-      const { data: stats } = await supabase
+      const { data: stats } = await db
         .from('staff_month_stats')
         .select('staff_id, overtime_minutes')
         .eq('month', currentMonth)
@@ -116,7 +116,7 @@ export async function evaluateAlertsJob(params: {
       }
     } else if (rule.key === 'absent_streak') {
       const minStreak = Number(cfg.min_streak ?? 3);
-      const { data: attRows } = await supabase
+      const { data: attRows } = await db
         .from('attendance')
         .select('staff_id, business_date, status')
         .lte('business_date', today)
@@ -152,11 +152,9 @@ export async function evaluateAlertsJob(params: {
       }
     } else if (rule.key === 'advance_ratio') {
       const maxRatio = Number(cfg.max_ratio ?? 0.5);
-      const { data: advances } = await supabase.from('advances').select('id, staff_id, amount');
-      const { data: recoveries } = await supabase
-        .from('advance_recoveries')
-        .select('advance_id, amount');
-      const { data: structures } = await supabase
+      const { data: advances } = await db.from('advances').select('id, staff_id, amount');
+      const { data: recoveries } = await db.from('advance_recoveries').select('advance_id, amount');
+      const { data: structures } = await db
         .from('salary_structures')
         .select('staff_id, base_salary, effective_from')
         .order('effective_from', { ascending: false });
@@ -206,7 +204,7 @@ export async function evaluateAlertsJob(params: {
   }
 
   const dedupeKeys = candidates.map((c) => c.dedupe_key);
-  const { data: existingAlerts } = await supabase
+  const { data: existingAlerts } = await db
     .from('alerts')
     .select('dedupe_key')
     .is('resolved_at', null)
@@ -223,7 +221,7 @@ export async function evaluateAlertsJob(params: {
   const createdForEmail: NewAlertCandidate[] = [];
 
   for (const item of fresh) {
-    const { error: insertErr } = await supabase.from('alerts').insert({
+    const { error: insertErr } = await db.from('alerts').insert({
       rule_key: item.rule_key,
       staff_id: item.staff_id,
       canteen_id: item.canteen_id,
@@ -242,7 +240,7 @@ export async function evaluateAlertsJob(params: {
   let emailedAlerts = 0;
   if (createdForEmail.length > 0 && settings.backup_recipients.length > 0) {
     const smtpConfig = await resolveSmtpConfig({
-      supabase,
+      db,
       settings,
       encryptionKey,
       fallback: smtpFallback,

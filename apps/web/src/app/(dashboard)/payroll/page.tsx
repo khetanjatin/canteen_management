@@ -2,7 +2,7 @@ import { PayrollPanel } from '@/components/payroll/payroll-panel';
 import { requireSessionProfile } from '@/lib/auth/server';
 import { loadPayrollModuleData } from '@/lib/payroll/server';
 import { WEB_PORTAL_ROLES } from '@/lib/rbac';
-import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { createServerDbClient } from '@/lib/db/server';
 
 export default async function PayrollPage({
   searchParams,
@@ -18,8 +18,8 @@ export default async function PayrollPage({
     }
   }
 
-  const supabase = await createSupabaseServerClient();
-  const initialData = await loadPayrollModuleData(supabase, urlParams);
+  const db = await createServerDbClient();
+  const initialData = await loadPayrollModuleData(db, urlParams);
 
   return <PayrollPanel initialData={initialData} />;
 }

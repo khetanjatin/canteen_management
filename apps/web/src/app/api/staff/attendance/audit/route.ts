@@ -24,7 +24,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: 'Invalid staffId' }, { status: 400 });
   }
 
-  const { data, error } = await auth.supabase.rpc('get_attendance_audit_history', {
+  const { data, error } = await auth.db.rpc('get_attendance_audit_history', {
     p_canteen_id: canteenId,
     p_month: `${month}-01`,
     p_staff_id: staffId ?? undefined,

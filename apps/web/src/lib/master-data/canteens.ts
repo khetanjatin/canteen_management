@@ -1,6 +1,6 @@
 import type { Canteen } from '@gla-canteen/shared';
 import { buildPaginationMeta, parsePaginationParams, type PaginationMeta } from '@/lib/pagination';
-import type { createSupabaseServerClient } from '@/lib/supabase/server';
+import type { ServerDbClient } from '@/lib/db/server';
 
 export interface CanteensFilterState {
   page: number;
@@ -47,10 +47,10 @@ export function parseCanteenFilters(params: {
 }
 
 export async function queryCanteens(
-  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  db: ServerDbClient,
   filters: CanteensFilterState,
 ): Promise<CanteensListResponse> {
-  let query = supabase
+  let query = db
     .from('canteens')
     .select('*', { count: 'exact' })
     .order('type', { ascending: true })

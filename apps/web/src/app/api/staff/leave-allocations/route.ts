@@ -19,7 +19,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const { data, error } = await auth.supabase.rpc('bulk_allocate_leave_for_year', {
+    const { data, error } = await auth.db.rpc('bulk_allocate_leave_for_year', {
       p_year: parsed.data.year,
       p_canteen_id: parsed.data.canteen_id ?? undefined,
       p_overwrite: parsed.data.overwrite,
@@ -39,7 +39,7 @@ export async function POST(request: Request) {
   }
 
   const d = parsedSingle.data;
-  const { data, error } = await auth.supabase.rpc('upsert_leave_allocation', {
+  const { data, error } = await auth.db.rpc('upsert_leave_allocation', {
     p_staff_id: d.staff_id,
     p_leave_type_id: d.leave_type_id,
     p_year: d.year,

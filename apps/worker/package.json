@@ -15,6 +15,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@gla-canteen/db": "workspace:*",
     "@gla-canteen/shared": "workspace:*",
     "adm-zip": "^0.6.1",
     "archiver": "^8.0.0",

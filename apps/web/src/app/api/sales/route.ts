@@ -13,8 +13,8 @@ export async function GET(request: Request) {
   try {
     const url = new URL(request.url);
     const [{ canteens, selectedCanteen }, clock] = await Promise.all([
-      resolveWorkspaceCanteen(auth.supabase, url.searchParams.get('canteenId')),
-      loadWorkspaceClockContext(auth.supabase),
+      resolveWorkspaceCanteen(auth.db, url.searchParams.get('canteenId')),
+      loadWorkspaceClockContext(auth.db),
     ]);
 
     if (!selectedCanteen) {
@@ -22,13 +22,7 @@ export async function GET(request: Request) {
     }
 
     const filters = parseSalesFilters(url.searchParams, clock);
-    const payload = await querySalesWorkspace(
-      auth.supabase,
-      selectedCanteen,
-      canteens,
-      filters,
-      clock,
-    );
+    const payload = await querySalesWorkspace(auth.db, selectedCanteen, canteens, filters, clock);
     return NextResponse.json(payload);
   } catch (err) {
     return NextResponse.json(

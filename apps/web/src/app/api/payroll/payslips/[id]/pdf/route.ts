@@ -17,7 +17,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
     return NextResponse.json({ error: 'Invalid payslip id' }, { status: 400 });
   }
 
-  const { data, error } = await auth.supabase.rpc('get_payslip_detail', { p_payslip_id: id });
+  const { data, error } = await auth.db.rpc('get_payslip_detail', { p_payslip_id: id });
   if (error || !data) {
     return NextResponse.json({ error: error?.message ?? 'Payslip not found' }, { status: 404 });
   }

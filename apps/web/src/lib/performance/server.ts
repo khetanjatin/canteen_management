@@ -5,7 +5,7 @@ import type {
   StaffMonthStats,
 } from '@gla-canteen/shared';
 import { normalizeMonthFirstDay } from '@/lib/payroll/helpers';
-import type { createSupabaseServerClient } from '@/lib/supabase/server';
+import type { ServerDbClient } from '@/lib/db/server';
 import { loadWorkspaceClockContext } from '@/lib/workspace/server-time';
 import {
   buildMonthWindow,
@@ -145,7 +145,7 @@ export function parsePerformanceFilters(
 }
 
 export async function loadPerformanceModuleData(
-  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  db: ServerDbClient,
   searchParams: { get: (name: string) => string | null },
 ): Promise<PerformanceModulePayload> {
   const [
@@ -160,23 +160,23 @@ export async function loadPerformanceModuleData(
     { data: recoveriesRows },
     { data: salaryStructRows },
   ] = await Promise.all([
-    loadWorkspaceClockContext(supabase),
-    supabase.from('app_settings').select('value').eq('key', 'late_grace_minutes').maybeSingle(),
-    supabase.from('alert_rules').select('*').order('key', { ascending: true }),
-    supabase.from('alerts').select('*').order('created_at', { ascending: false }).limit(250),
-    supabase
+    loadWorkspaceClockContext(db),
+    db.from('app_settings').select('value').eq('key', 'late_grace_minutes').maybeSingle(),
+    db.from('alert_rules').select('*').order('key', { ascending: true }),
+    db.from('alerts').select('*').order('created_at', { ascending: false }).limit(250),
+    db
       .from('canteens')
       .select('id, name, type, is_active')
       .order('type', { ascending: true })
       .order('name', { ascending: true }),
-    supabase
+    db
       .from('staff')
       .select('id, employee_code, name, designation, canteen_id, is_active')
       .order('employee_code', { ascending: true }),
-    supabase.from('profiles').select('id, username, name'),
-    supabase.from('advances').select('id, staff_id, amount'),
-    supabase.from('advance_recoveries').select('advance_id, amount'),
-    supabase
+    db.from('profiles').select('id, username, name'),
+    db.from('advances').select('id, staff_id, amount'),
+    db.from('advance_recoveries').select('advance_id, amount'),
+    db
       .from('salary_structures')
       .select('staff_id, base_salary, effective_from')
       .order('effective_from', { ascending: false }),
@@ -206,27 +206,23 @@ export async function loadPerformanceModuleData(
     { data: runRows, error: runErr },
     { data: payslipRows, error: payErr },
   ] = await Promise.all([
-    supabase
-      .from('staff_month_stats')
-      .select('*')
-      .gte('month', windowStart)
-      .lte('month', filters.month),
-    supabase
+    db.from('staff_month_stats').select('*').gte('month', windowStart).lte('month', filters.month),
+    db
       .from('canteen_day_productivity')
       .select('*')
       .gte('business_date', windowStart)
       .lte('business_date', windowEnd),
-    supabase
+    db
       .from('attendance')
       .select('staff_id, canteen_id, business_date, status')
       .gte('business_date', windowStart)
       .lte('business_date', windowEnd),
-    supabase
+    db
       .from('payroll_runs')
       .select('id, month, status')
       .gte('month', windowStart)
       .lte('month', filters.month),
-    supabase.from('payslips').select('run_id, canteen_id, gross_pay, pf_employer, esi_employer'),
+    db.from('payslips').select('run_id, canteen_id, gross_pay, pf_employer, esi_employer'),
   ]);
 
   if (statsErr) throw new Error(statsErr.message);

@@ -32,7 +32,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     );
   }
 
-  const { data, error } = await auth.supabase.rpc('update_verification', {
+  const { data, error } = await auth.db.rpc('update_verification', {
     p_sale_id: parsed.data.p_sale_id,
     p_adjustment: parsed.data.p_adjustment,
     p_reason: parsed.data.p_reason ?? undefined,

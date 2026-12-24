@@ -1,5 +1,5 @@
 import type { CanteenType, PayrollStatus } from '@gla-canteen/shared';
-import type { createSupabaseServerClient } from '@/lib/supabase/server';
+import type { ServerDbClient } from '@/lib/db/server';
 import { loadWorkspaceClockContext, shiftIsoDateDays } from '@/lib/workspace/server-time';
 
 export interface HomeCanteenCard {
@@ -409,10 +409,8 @@ export function buildHomeDashboardMetrics(input: BuildHomeDashboardInput): HomeD
   };
 }
 
-export async function loadHomeDashboardData(
-  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
-): Promise<HomeDashboardPayload> {
-  const clock = await loadWorkspaceClockContext(supabase);
+export async function loadHomeDashboardData(db: ServerDbClient): Promise<HomeDashboardPayload> {
+  const clock = await loadWorkspaceClockContext(db);
   const todayBusinessDate = clock.businessDate;
   const yesterdayBusinessDate = shiftIsoDateDays(todayBusinessDate, -1);
 
@@ -428,32 +426,30 @@ export async function loadHomeDashboardData(
     { data: runRows, error: runErr },
     { data: alertRows, error: altErr },
   ] = await Promise.all([
-    supabase
+    db
       .from('canteens')
       .select('id, name, type, location, track_stock, is_active, is_locked, locked_at, lock_reason')
       .order('type', { ascending: true })
       .order('name', { ascending: true }),
-    supabase
+    db
       .from('sales')
       .select('id, canteen_id, business_date, total_amount, verified_by')
       .in('business_date', [todayBusinessDate, yesterdayBusinessDate]),
-    supabase.from('sales').select('id, canteen_id, business_date').is('verified_by', null),
-    supabase.from('stock').select('canteen_id, item_id, quantity'),
-    supabase.from('items').select('id, name, unit_id, is_active'),
-    supabase.from('units').select('id, abbreviation'),
-    supabase
-      .from('staff')
-      .select('id, employee_code, name, canteen_id, is_active, joined_on, left_on'),
-    supabase
+    db.from('sales').select('id, canteen_id, business_date').is('verified_by', null),
+    db.from('stock').select('canteen_id, item_id, quantity'),
+    db.from('items').select('id, name, unit_id, is_active'),
+    db.from('units').select('id, abbreviation'),
+    db.from('staff').select('id, employee_code, name, canteen_id, is_active, joined_on, left_on'),
+    db
       .from('attendance')
       .select('staff_id, canteen_id, status')
       .eq('business_date', todayBusinessDate),
-    supabase
+    db
       .from('payroll_runs')
       .select('id, month, canteen_id, status')
       .neq('status', 'paid')
       .order('month', { ascending: false }),
-    supabase
+    db
       .from('alerts')
       .select('id, rule_key, severity, message, staff_id, canteen_id, snoozed_until, created_at')
       .is('resolved_at', null)
@@ -476,7 +472,7 @@ export async function loadHomeDashboardData(
   let pendingPayslips: { id: string; run_id: string; net_pay: number; paid_on: string | null }[] =
     [];
   if (pendingRuns.length > 0) {
-    const { data: psRows, error: psErr } = await supabase
+    const { data: psRows, error: psErr } = await db
       .from('payslips')
       .select('id, run_id, net_pay, paid_on')
       .in(

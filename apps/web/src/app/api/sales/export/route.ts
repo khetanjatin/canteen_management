@@ -29,8 +29,8 @@ export async function GET(request: Request) {
     const format = url.searchParams.get('format') === 'xlsx' ? 'xlsx' : 'csv';
 
     const [{ selectedCanteen }, clock] = await Promise.all([
-      resolveWorkspaceCanteen(auth.supabase, url.searchParams.get('canteenId')),
-      loadWorkspaceClockContext(auth.supabase),
+      resolveWorkspaceCanteen(auth.db, url.searchParams.get('canteenId')),
+      loadWorkspaceClockContext(auth.db),
     ]);
 
     if (!selectedCanteen) {
@@ -39,7 +39,7 @@ export async function GET(request: Request) {
 
     const filters = parseSalesFilters(url.searchParams, clock);
     const { filteredSales, summary } = await loadFilteredSalesDataset(
-      auth.supabase,
+      auth.db,
       selectedCanteen,
       filters,
     );

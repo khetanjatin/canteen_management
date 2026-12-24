@@ -1,7 +1,7 @@
 import { BackupsPanel } from '@/components/backups/backups-panel';
 import { requireSessionProfile } from '@/lib/auth/server';
 import { loadBackupsDashboardData } from '@/lib/backups/server';
-import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { createServerDbClient } from '@/lib/db/server';
 
 export default async function BackupsPage({
   searchParams,
@@ -17,8 +17,8 @@ export default async function BackupsPage({
     }
   }
 
-  const supabase = await createSupabaseServerClient();
-  const initialData = await loadBackupsDashboardData(supabase, urlParams);
+  const db = await createServerDbClient();
+  const initialData = await loadBackupsDashboardData(db, urlParams);
 
   return <BackupsPanel initialData={initialData} />;
 }

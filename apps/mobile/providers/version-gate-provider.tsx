@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ForceUpdateScreen } from '@/components/force-update-screen';
 import { getMobileConfig } from '@/lib/config';
 import { mobileQueryKeys } from '@/lib/query-client';
-import { getMobileSupabaseClient } from '@/lib/supabase';
+import { getMobileApiClient } from '@/lib/api-client';
 import { evaluateVersionGate, type VersionGateState } from '@/lib/version-gate';
 
 interface VersionGateContextValue {
@@ -22,8 +22,8 @@ export function VersionGateProvider({ children }: { children: ReactNode }) {
     staleTime: 5 * 60_000,
     retry: 1,
     queryFn: async () => {
-      const supabase = getMobileSupabaseClient();
-      const { data, error } = await supabase.rpc('get_mobile_version_config');
+      const api = getMobileApiClient();
+      const { data, error } = await api.rpc('get_mobile_version_config');
       if (error) {
         throw error;
       }

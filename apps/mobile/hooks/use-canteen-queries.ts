@@ -1,22 +1,22 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { changeOwnPassword, type Canteen, type ChangePasswordInput } from '@gla-canteen/shared';
+import { getMobileApiClient, getValidMobileAccessToken } from '@/lib/api-client';
 import { getMobileConfig } from '@/lib/config';
 import { mobileQueryKeys } from '@/lib/query-client';
-import { getMobileSupabaseClient } from '@/lib/supabase';
 import { useAuth } from '@/providers/auth-provider';
 
-export function useCanteensQuery() {
+export function useCanteensQuery(enabled = true) {
   const { status } = useAuth();
   return useQuery({
     queryKey: mobileQueryKeys.canteens,
-    enabled: status === 'authenticated',
-    staleTime: 60_000,
+    enabled: enabled && status === 'authenticated',
+    staleTime: 2 * 60_000,
     queryFn: async (): Promise<Canteen[]> => {
-      const supabase = getMobileSupabaseClient();
-      const { data, error } = await supabase
+      const api = getMobileApiClient();
+      const { data, error } = await api
         .from('canteens')
         .select('*')
-        .order('type', { ascending: true })
+        .eq('is_active', true)
         .order('name', { ascending: true });
       if (error) throw error;
       return data ?? [];
@@ -27,13 +27,13 @@ export function useCanteensQuery() {
 export function useCanteenByIdQuery(canteenId: string | null | undefined) {
   const { status } = useAuth();
   return useQuery({
-    queryKey: mobileQueryKeys.canteen(canteenId ?? ''),
-    enabled: status === 'authenticated' && Boolean(canteenId),
+    queryKey: ['canteen', canteenId ?? 'none'],
+    enabled: Boolean(canteenId) && status === 'authenticated',
     staleTime: 30_000,
     queryFn: async (): Promise<Canteen | null> => {
       if (!canteenId) return null;
-      const supabase = getMobileSupabaseClient();
-      const { data, error } = await supabase
+      const api = getMobileApiClient();
+      const { data, error } = await api
         .from('canteens')
         .select('*')
         .eq('id', canteenId)
@@ -47,13 +47,10 @@ export function useCanteenByIdQuery(canteenId: string | null | undefined) {
 export function useChangePasswordMutation() {
   return useMutation({
     mutationFn: async (input: ChangePasswordInput) => {
-      const supabase = getMobileSupabaseClient();
       const config = getMobileConfig();
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
+      const accessToken = await getValidMobileAccessToken();
 
-      if (!session?.access_token) {
+      if (!accessToken) {
         const err = new Error('Session expired. Sign in again.') as Error & { status?: number };
         err.status = 401;
         throw err;
@@ -61,9 +58,8 @@ export function useChangePasswordMutation() {
 
       return changeOwnPassword(
         {
-          supabaseUrl: config.supabaseUrl,
-          anonKey: config.supabaseAnonKey,
-          accessToken: session.access_token,
+          apiUrl: config.apiUrl,
+          accessToken,
         },
         input,
       );

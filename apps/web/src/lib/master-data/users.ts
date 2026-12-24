@@ -1,6 +1,6 @@
 import type { CanteenType, UserRole } from '@gla-canteen/shared';
 import { buildPaginationMeta, parsePaginationParams, type PaginationMeta } from '@/lib/pagination';
-import type { createSupabaseServerClient } from '@/lib/supabase/server';
+import type { ServerDbClient } from '@/lib/db/server';
 
 export interface UserOptionCanteen {
   id: string;
@@ -55,11 +55,11 @@ export function parseUserFilters(params: {
 }
 
 export async function queryUsers(
-  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  db: ServerDbClient,
   filters: UsersFilterState,
 ): Promise<UsersListResponse> {
   // Never select email (synthetic internal login address) for client display
-  let query = supabase
+  let query = db
     .from('profiles')
     .select('id, username, name, role, canteen_id, is_active, created_at', { count: 'exact' })
     .order('created_at', { ascending: false });
@@ -84,7 +84,7 @@ export async function queryUsers(
 
   const [{ data: rows, count, error }, { data: canteenRows }] = await Promise.all([
     query.range(from, to),
-    supabase.from('canteens').select('id, name, type').order('name'),
+    db.from('canteens').select('id, name, type').order('name'),
   ]);
 
   if (error) {

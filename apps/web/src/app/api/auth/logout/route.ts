@@ -1,13 +1,16 @@
 import { NextResponse } from 'next/server';
+import { buildClearedSessionCookieEntries } from '@/lib/auth/session';
 import { getBasePath, withBasePath } from '@/lib/paths';
-import { createSupabaseServerClient } from '@/lib/supabase/server';
 
 export async function POST() {
-  const supabase = await createSupabaseServerClient();
-  await supabase.auth.signOut();
-
-  return NextResponse.json({
+  const response = NextResponse.json({
     ok: true,
     loginUrl: withBasePath('/login', getBasePath()),
   });
+
+  for (const cookie of buildClearedSessionCookieEntries()) {
+    response.cookies.set(cookie.name, cookie.value, cookie.options);
+  }
+
+  return response;
 }

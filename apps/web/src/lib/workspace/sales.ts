@@ -1,6 +1,6 @@
 import { round2, type Canteen, type StockMode } from '@gla-canteen/shared';
 import { buildPaginationMeta, parsePaginationParams, type PaginationMeta } from '@/lib/pagination';
-import type { createSupabaseServerClient } from '@/lib/supabase/server';
+import type { ServerDbClient } from '@/lib/db/server';
 import {
   countInclusiveDays,
   resolveDateRangeFromPeriod,
@@ -193,7 +193,7 @@ export function parseSalesFilters(
 }
 
 export async function loadFilteredSalesDataset(
-  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  db: ServerDbClient,
   canteen: Canteen,
   filters: SalesWorkspaceFilters,
 ): Promise<{
@@ -203,10 +203,10 @@ export async function loadFilteredSalesDataset(
 }> {
   const [{ data: itemsRows }, { data: catsRows }, { data: unitsRows }, { data: profilesRows }] =
     await Promise.all([
-      supabase.from('items').select('id, name, name_hindi, category_id, unit_id'),
-      supabase.from('categories').select('id, name, stock_mode'),
-      supabase.from('units').select('id, abbreviation'),
-      supabase.from('profiles').select('id, username, name'),
+      db.from('items').select('id, name, name_hindi, category_id, unit_id'),
+      db.from('categories').select('id, name, stock_mode'),
+      db.from('units').select('id, abbreviation'),
+      db.from('profiles').select('id, username, name'),
     ]);
 
   const itemMap = new Map((itemsRows ?? []).map((i) => [i.id, i]));
@@ -214,7 +214,7 @@ export async function loadFilteredSalesDataset(
   const unitMap = new Map((unitsRows ?? []).map((u) => [u.id, u.abbreviation]));
   const profileMap = new Map((profilesRows ?? []).map((p) => [p.id, `${p.name} (@${p.username})`]));
 
-  let salesQuery = supabase
+  let salesQuery = db
     .from('sales')
     .select('*')
     .eq('canteen_id', canteen.id)
@@ -236,7 +236,7 @@ export async function loadFilteredSalesDataset(
   const itemsBySaleId = new Map<string, SaleLineItemView[]>();
 
   if (saleIds.length > 0) {
-    const { data: rawSaleItems, error: itemsErr } = await supabase
+    const { data: rawSaleItems, error: itemsErr } = await db
       .from('sale_items')
       .select('*')
       .in('sale_id', saleIds)
@@ -393,14 +393,14 @@ export async function loadFilteredSalesDataset(
 }
 
 export async function querySalesWorkspace(
-  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  db: ServerDbClient,
   canteen: Canteen,
   canteens: Canteen[],
   filters: SalesWorkspaceFilters,
   clock: WorkspaceClockContext,
 ): Promise<SalesWorkspaceResponse> {
   const { filteredSales, itemWiseAggregates, summary } = await loadFilteredSalesDataset(
-    supabase,
+    db,
     canteen,
     filters,
   );

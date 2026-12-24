@@ -1,9 +1,8 @@
-import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createCanteenServiceClient } from '../packages/shared/dist/index.js';
+import { createPgPool } from '../packages/db/dist/index.js';
 
 const INTERNAL_EMAIL_DOMAIN = 'users.glacanteen.local';
 const IST_OFFSET_MS = 5.5 * 3600 * 1000;
@@ -94,17 +93,16 @@ async function main() {
     ? path.resolve(rootDir, process.argv[3])
     : path.join(rootDir, '.tmp-v1-import.sql');
 
-  const supabaseUrl = process.env.SUPABASE_URL?.trim();
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
-  if (!supabaseUrl || !serviceRoleKey) {
-    throw new Error('Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY in environment.');
+  const databaseUrl = process.env.DATABASE_URL?.trim();
+  if (!databaseUrl) {
+    throw new Error('Missing DATABASE_URL in environment.');
   }
 
   console.log(`Reading backup: ${backupPath}`);
   const backup = JSON.parse(fs.readFileSync(backupPath, 'utf8'));
   const col = backup.collections;
 
-  const supabase = createCanteenServiceClient({ supabaseUrl, serviceRoleKey });
+  const pool = createPgPool(databaseUrl);
 
   console.log('Clearing prior sample operational data...');
   const cleanupSql = `
@@ -148,6 +146,7 @@ update public.shifts set canteen_id = null where canteen_id is not null;
 delete from public.items;
 delete from public.categories;
 delete from public.units;
+update public.canteens set locked_by = null where locked_by is not null;
 delete from public.profiles where username <> 'superadmin';
 delete from public.canteens;
 
@@ -165,41 +164,7 @@ alter table public.stock_history enable trigger user;
 alter table public.stock_movements enable trigger user;
 commit;
 `;
-  execFileSync(
-    'docker',
-    [
-      'exec',
-      '-i',
-      'supabase_db_V2',
-      'psql',
-      '-v',
-      'ON_ERROR_STOP=1',
-      '-U',
-      'postgres',
-      '-d',
-      'postgres',
-    ],
-    { input: Buffer.from(cleanupSql, 'utf8'), stdio: ['pipe', 'inherit', 'inherit'] },
-  );
-
-  // 1. Reconcile Auth users via Supabase Admin API (preserve V2 `superadmin` login)
-  console.log('Syncing Supabase Auth users...');
-  const { data: listed, error: listErr } = await supabase.auth.admin.listUsers({ perPage: 500 });
-  if (listErr) throw listErr;
-
-  const superadminAuth = listed.users.find(
-    (u) => u.email?.toLowerCase() === `superadmin@${INTERNAL_EMAIL_DOMAIN}`,
-  );
-  const preserveIds = new Set(superadminAuth ? [superadminAuth.id] : []);
-
-  for (const authUser of listed.users) {
-    if (!preserveIds.has(authUser.id)) {
-      const { error: delErr } = await supabase.auth.admin.deleteUser(authUser.id);
-      if (delErr) {
-        throw new Error(`Failed deleting prior auth user ${authUser.email}: ${delErr.message}`);
-      }
-    }
-  }
+  await pool.query(cleanupSql);
 
   const userMap = new Map();
   const preparedUsers = [];
@@ -207,22 +172,12 @@ commit;
     const oid = unwrapOid(u._id);
     const username = normalizeUsername(u.username);
     const internalEmail = `${username}@${INTERNAL_EMAIL_DOMAIN}`;
-    const tempPassword = `V1Import#${oid.slice(-8)}!`;
+    const userId = deterministicUuid('user', oid);
 
-    const { data: created, error: createErr } = await supabase.auth.admin.createUser({
-      email: internalEmail,
-      password: tempPassword,
-      email_confirm: true,
-      user_metadata: { username, name: String(u.name || username).trim() },
-    });
-    if (createErr || !created.user) {
-      throw new Error(`Failed creating auth user ${username}: ${createErr?.message}`);
-    }
-
-    userMap.set(oid, created.user.id);
+    userMap.set(oid, userId);
     preparedUsers.push({
       oid,
-      id: created.user.id,
+      id: userId,
       username,
       name: String(u.name || username).trim(),
       email: internalEmail,
@@ -293,15 +248,6 @@ commit;
     sql.push(`alter table public.${t} disable trigger user;`);
   }
 
-  // Preserve V1 bcrypt password hashes in auth.users
-  for (const u of preparedUsers) {
-    if (u.passwordHash.startsWith('$2')) {
-      sql.push(
-        `update auth.users set encrypted_password = ${sqlStr(u.passwordHash)} where id = ${sqlStr(u.id)};`,
-      );
-    }
-  }
-
   // Canteens (insert with locked_by = null first, then link locked_by after profiles)
   pushInsertBatches(
     sql,
@@ -370,6 +316,14 @@ commit;
       sqlStr(u.createdAt),
     ]),
   );
+
+  // Preserve V1 bcrypt password hashes in public.user_credentials
+  const credRows = preparedUsers
+    .filter((u) => u.passwordHash.startsWith('$2'))
+    .map((u) => [sqlStr(u.id), sqlStr(u.passwordHash)]);
+  if (credRows.length > 0) {
+    pushInsertBatches(sql, 'public.user_credentials', ['user_id', 'password_hash'], credRows);
+  }
 
   // Link canteens.locked_by now that profiles exist
   for (const c of col.canteens) {
@@ -802,28 +756,14 @@ commit;
   console.log(
     `Generated SQL (${(fs.statSync(scratchSqlPath).size / (1024 * 1024)).toFixed(2)} MB)`,
   );
-  console.log('Executing transactional import against local Postgres container...');
+  console.log('Executing transactional import against standalone PostgreSQL...');
 
-  const sqlBytes = fs.readFileSync(scratchSqlPath);
+  const sqlText = fs.readFileSync(scratchSqlPath, 'utf8');
   try {
-    execFileSync(
-      'docker',
-      [
-        'exec',
-        '-i',
-        'supabase_db_V2',
-        'psql',
-        '-v',
-        'ON_ERROR_STOP=1',
-        '-U',
-        'postgres',
-        '-d',
-        'postgres',
-      ],
-      { input: sqlBytes, stdio: ['pipe', 'inherit', 'inherit'] },
-    );
+    await pool.query(sqlText);
   } finally {
     fs.rmSync(scratchSqlPath, { force: true });
+    await pool.end().catch(() => {});
   }
 
   console.log('\nImport complete! Summary:');
