@@ -90,16 +90,22 @@ export function Input({
 export function SearchBar({
   value,
   onChangeText,
+  onFocus,
+  onBlur,
   placeholder = 'Search...',
   style,
 }: {
   value: string;
   onChangeText: (text: string) => void;
+  onFocus?: () => void;
+  onBlur?: () => void;
   placeholder?: string;
   style?: StyleProp<ViewStyle>;
 }) {
   const theme = useAppTheme();
+  const inSheet = useInBottomSheet();
   const [focused, setFocused] = useState(false);
+  const FieldInput = inSheet && Platform.OS !== 'web' ? BottomSheetTextInput : TextInput;
 
   return (
     <View
@@ -114,15 +120,21 @@ export function SearchBar({
       ]}
     >
       <Search size={16} color={theme.tokens.colors.textMuted} />
-      <TextInput
+      <FieldInput
         maxFontSizeMultiplier={1.3}
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}
         placeholderTextColor={theme.tokens.colors.textMuted}
         accessibilityLabel={placeholder}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
+        onFocus={() => {
+          setFocused(true);
+          onFocus?.();
+        }}
+        onBlur={() => {
+          setFocused(false);
+          onBlur?.();
+        }}
         style={[
           styles.searchInput,
           {

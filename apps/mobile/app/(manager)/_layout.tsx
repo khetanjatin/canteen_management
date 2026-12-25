@@ -1,5 +1,5 @@
 import { Redirect, Tabs } from 'expo-router';
-import { Boxes, ReceiptIndianRupee, Truck } from 'lucide-react-native';
+import { Boxes, Building2, ReceiptIndianRupee, Truck } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getHomeHrefForRole } from '@/lib/routing';
 import { useAppTheme } from '@/lib/theme';
@@ -11,6 +11,7 @@ export default function ManagerGroupLayout() {
   const theme = useAppTheme();
   const insets = useSafeAreaInsets();
   const bottomPad = Math.max(insets.bottom, 10);
+  const isAllCanteenManager = profile?.role === 'manager' && !profile.canteen_id;
 
   if (status === 'authenticated' && profile && profile.role !== 'manager') {
     return <Redirect href={getHomeHrefForRole(profile.role)} />;
@@ -21,15 +22,17 @@ export default function ManagerGroupLayout() {
       <Tabs
         screenOptions={{
           headerShown: false,
-          tabBarStyle: {
-            backgroundColor: theme.tokens.colors.background,
-            borderTopColor: theme.tokens.colors.border,
-            borderTopWidth: theme.tokens.borderWidth,
-            height: 62 + bottomPad,
-            paddingTop: 6,
-            paddingBottom: bottomPad,
-            paddingHorizontal: 4,
-          },
+          tabBarStyle: isAllCanteenManager
+            ? { display: 'none' }
+            : {
+                backgroundColor: theme.tokens.colors.background,
+                borderTopColor: theme.tokens.colors.border,
+                borderTopWidth: theme.tokens.borderWidth,
+                height: 62 + bottomPad,
+                paddingTop: 6,
+                paddingBottom: bottomPad,
+                paddingHorizontal: 4,
+              },
           tabBarItemStyle: {
             paddingVertical: 2,
             justifyContent: 'center',
@@ -50,10 +53,21 @@ export default function ManagerGroupLayout() {
         }}
       >
         <Tabs.Screen
+          name="index"
+          options={{
+            title: 'Canteens',
+            tabBarLabel: 'Canteens',
+            href: isAllCanteenManager ? undefined : null,
+            tabBarIcon: ({ color }) => <Building2 size={21} color={color} />,
+          }}
+        />
+        <Tabs.Screen name="attendance" options={{ href: null }} />
+        <Tabs.Screen
           name="sales"
           options={{
             title: 'Daily Sales',
             tabBarLabel: 'Sales',
+            href: isAllCanteenManager ? null : undefined,
             tabBarIcon: ({ color }) => <ReceiptIndianRupee size={21} color={color} />,
           }}
         />
@@ -62,6 +76,7 @@ export default function ManagerGroupLayout() {
           options={{
             title: 'Stock & History',
             tabBarLabel: 'Stock',
+            href: isAllCanteenManager ? null : undefined,
             tabBarIcon: ({ color }) => <Boxes size={21} color={color} />,
           }}
         />
@@ -70,11 +85,11 @@ export default function ManagerGroupLayout() {
           options={{
             title: 'Supplies',
             tabBarLabel: 'Supplies',
+            href: isAllCanteenManager ? null : undefined,
             tabBarIcon: ({ color }) => <Truck size={21} color={color} />,
           }}
         />
-        <Tabs.Screen name="attendance" options={{ href: null }} />
-        <Tabs.Screen name="index" options={{ href: null }} />
+        <Tabs.Screen name="canteen" options={{ href: null }} />
         <Tabs.Screen name="account" options={{ href: null }} />
       </Tabs>
     </AdminCanteenProvider>

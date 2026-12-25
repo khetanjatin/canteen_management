@@ -1,5 +1,5 @@
 import { Redirect, Tabs } from 'expo-router';
-import { Boxes, Building2, CheckCircle2, ReceiptIndianRupee, Truck } from 'lucide-react-native';
+import { Building2, CheckCircle2 } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getHomeHrefForRole } from '@/lib/routing';
 import { useAppTheme } from '@/lib/theme';
@@ -63,30 +63,6 @@ export default function AdminGroupLayout() {
           }}
         />
         <Tabs.Screen
-          name="sales"
-          options={{
-            title: 'Admin Sales',
-            tabBarLabel: 'Sales',
-            tabBarIcon: ({ color }) => <ReceiptIndianRupee size={20} color={color} />,
-          }}
-        />
-        <Tabs.Screen
-          name="stock"
-          options={{
-            title: 'Admin Stock',
-            tabBarLabel: 'Stock',
-            tabBarIcon: ({ color }) => <Boxes size={20} color={color} />,
-          }}
-        />
-        <Tabs.Screen
-          name="supplies"
-          options={{
-            title: 'Admin Supplies',
-            tabBarLabel: 'Supplies',
-            tabBarIcon: ({ color }) => <Truck size={20} color={color} />,
-          }}
-        />
-        <Tabs.Screen
           name="attendance"
           options={{
             title: 'Attendance',
@@ -94,6 +70,10 @@ export default function AdminGroupLayout() {
             tabBarIcon: ({ color }) => <CheckCircle2 size={20} color={color} />,
           }}
         />
+        <Tabs.Screen name="canteen" options={{ href: null }} />
+        <Tabs.Screen name="sales" options={{ href: null }} />
+        <Tabs.Screen name="stock" options={{ href: null }} />
+        <Tabs.Screen name="supplies" options={{ href: null }} />
         <Tabs.Screen name="account" options={{ href: null }} />
         <Tabs.Screen name="staff" options={{ href: null }} />
         <Tabs.Screen name="staff-detail" options={{ href: null }} />

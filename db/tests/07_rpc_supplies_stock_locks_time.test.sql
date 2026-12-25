@@ -142,14 +142,15 @@ select throws_ok(
   'Manager cannot call lock_canteen'
 );
 
--- 2. Admin tests: adjust_stock and lock_canteen (can lock, cannot unlock)
+-- 2. Admin tests: cannot call adjust_stock, can lock_canteen, cannot unlock_canteen
 select set_config('request.jwt.claim.sub', 'aaaaaaaa-0000-0000-0000-000000000032', true);
 select set_config('app.user_id', 'aaaaaaaa-0000-0000-0000-000000000032', true);
 
-select is(
-  (public.adjust_stock('10000000-0000-0000-0000-000000000002', '40000000-0000-0000-0000-000000000004', 25, 'Physical recount') ->> 'delta')::numeric,
-  25.000::numeric,
-  'Admin adjust_stock posts exact delta movement to reach target quantity'
+select throws_ok(
+  $$ select public.adjust_stock('10000000-0000-0000-0000-000000000002', '40000000-0000-0000-0000-000000000004', 25, 'Physical recount'); $$,
+  '42501',
+  null,
+  'Admin cannot call adjust_stock (super_admin only)'
 );
 
 select is(
@@ -165,9 +166,15 @@ select throws_ok(
   'Admin cannot call unlock_canteen (super_admin only)'
 );
 
--- 3. Super admin can unlock_canteen
+-- 3. Super admin can unlock_canteen and adjust_stock
 select set_config('request.jwt.claim.sub', 'aaaaaaaa-0000-0000-0000-000000000033', true);
 select set_config('app.user_id', 'aaaaaaaa-0000-0000-0000-000000000033', true);
+
+select is(
+  (public.adjust_stock('10000000-0000-0000-0000-000000000002', '40000000-0000-0000-0000-000000000004', 25, 'Physical recount') ->> 'delta')::numeric,
+  25.000::numeric,
+  'Super admin adjust_stock posts exact delta movement to reach target quantity'
+);
 
 select is(
   (public.unlock_canteen('10000000-0000-0000-0000-000000000002') ->> 'is_locked')::boolean,

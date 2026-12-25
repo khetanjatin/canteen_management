@@ -330,11 +330,11 @@ export function useAdminPayslipDetailQuery(payslipId: string | null | undefined)
   });
 }
 
-export function useAdminAlertsInboxQuery() {
+export function useAdminAlertsInboxQuery(enabled = true) {
   const { status } = useAuth();
   return useQuery({
     queryKey: adminPeopleQueryKeys.alertsInbox,
-    enabled: status === 'authenticated',
+    enabled: status === 'authenticated' && enabled,
     staleTime: 20_000,
     queryFn: async (): Promise<AdminAlertItemView[]> => {
       const api = getMobileApiClient();

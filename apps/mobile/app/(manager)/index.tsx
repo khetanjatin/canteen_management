@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router';
 import { Boxes, PackagePlus, ReceiptIndianRupee } from 'lucide-react-native';
 import { StyleSheet, View } from 'react-native';
+import { CanteenListHome } from '@/components/canteen-workspace/CanteenListHome';
 import { AccountHeaderButton } from '@/components/layout/mobile-headers';
 import {
   Badge,
@@ -26,6 +27,10 @@ export default function ManagerHomeScreen() {
   const serverTime = useServerTime();
   const canteenQuery = useCanteenByIdQuery(profile?.canteen_id);
   const canteen = canteenQuery.data;
+
+  if (profile?.role === 'manager' && !profile.canteen_id) {
+    return <CanteenListHome group="manager" />;
+  }
 
   function handleRefresh() {
     void canteenQuery.refetch();

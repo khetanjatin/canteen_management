@@ -92,8 +92,7 @@ export function StockWorkspacePanel({
   const [adjustError, setAdjustError] = useState<string | null>(null);
   const [adjusting, setAdjusting] = useState(false);
 
-  const canAdjustHere =
-    data.canteen.track_stock && (!data.canteen.is_locked || profile.role === 'super_admin');
+  const canAdjustHere = profile.role === 'super_admin' && data.canteen.track_stock;
 
   async function refreshStock(nextFilters: StockWorkspaceFilters) {
     setFilters(nextFilters);

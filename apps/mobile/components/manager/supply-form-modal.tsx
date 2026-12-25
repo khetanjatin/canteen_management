@@ -11,11 +11,11 @@ import {
   ChipRow,
   IconButton,
   ListRow,
-  SearchBar,
   Stepper,
   Text,
   useToast,
 } from '@/components/ui';
+import { ItemSearchDropdown } from './item-search-dropdown';
 import { useCreateSupplyMutation } from '@/hooks/use-manager-queries';
 import {
   computeSupplyValidationHint,
@@ -52,7 +52,6 @@ export function SupplyFormModal({
   const defaultSourceId = sources.find((c) => c.type === 'main')?.id ?? sources[0]?.id ?? '';
 
   const [fromCanteenId, setFromCanteenId] = useState(defaultSourceId);
-  const [search, setSearch] = useState('');
   const [selectedItemId, setSelectedItemId] = useState(stockItems[0]?.id ?? '');
   const [qty, setQty] = useState(1);
   const [cart, setCart] = useState<DraftSupplyItem[]>([]);
@@ -61,18 +60,7 @@ export function SupplyFormModal({
   const createSupply = useCreateSupplyMutation(toCanteen?.id ?? '');
   const activeFromId = fromCanteenId || defaultSourceId;
 
-  const filteredItems = stockItems.filter((item) => {
-    const q = search.trim().toLowerCase();
-    if (!q) return true;
-    return (
-      item.name.toLowerCase().includes(q) ||
-      (item.name_hindi ?? '').toLowerCase().includes(q) ||
-      item.category_name.toLowerCase().includes(q)
-    );
-  });
-
-  const activeItem =
-    stockItems.find((i) => i.id === selectedItemId) ?? filteredItems[0] ?? stockItems[0] ?? null;
+  const activeItem = stockItems.find((i) => i.id === selectedItemId) ?? stockItems[0] ?? null;
 
   const validation = activeItem
     ? computeSupplyValidationHint({
@@ -107,7 +95,6 @@ export function SupplyFormModal({
       });
       toast.success('Supply recorded', `${cart.length} line item(s) saved.`);
       setCart([]);
-      setSearch('');
       onClose();
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Supply submission rejected.';
@@ -188,18 +175,16 @@ export function SupplyFormModal({
         ))}
       </ChipRow>
 
-      <SearchBar value={search} onChangeText={setSearch} placeholder="Search catalog item..." />
-
-      <ChipRow>
-        {filteredItems.slice(0, 20).map((item) => (
-          <Chip
-            key={item.id}
-            label={`${item.name} (${item.quantity})`}
-            selected={item.id === activeItem?.id}
-            onPress={() => setSelectedItemId(item.id)}
-          />
-        ))}
-      </ChipRow>
+      <Text variant="small" tone="secondary">
+        Select Item
+      </Text>
+      <ItemSearchDropdown
+        items={stockItems}
+        placeholder="Search catalog item..."
+        selectedIds={activeItem ? new Set([activeItem.id]) : undefined}
+        getRightLabel={(item) => `${item.quantity} ${item.unit_abbr}`}
+        onSelectItem={(item) => setSelectedItemId(item.id)}
+      />
 
       {activeItem ? (
         <Card padding={14}>

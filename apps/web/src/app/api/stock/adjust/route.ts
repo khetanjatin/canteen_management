@@ -1,10 +1,9 @@
 import { NextResponse } from 'next/server';
 import { AdjustStockRpcSchema } from '@gla-canteen/shared';
 import { requireApiRole } from '@/lib/auth/server';
-import { WEB_PORTAL_ROLES } from '@/lib/rbac';
 
 export async function POST(request: Request) {
-  const auth = await requireApiRole(WEB_PORTAL_ROLES, '/stock');
+  const auth = await requireApiRole(['super_admin'], '/stock');
   if (!auth.ok) {
     return auth.response;
   }

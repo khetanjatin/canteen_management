@@ -77,9 +77,7 @@ export default function AdminStockScreen() {
     });
   }, [stockRows, search, selectedCategory]);
 
-  const canAttemptAdjust =
-    Boolean(selectedCanteen?.track_stock) &&
-    (!selectedCanteen?.is_locked || profile?.role === 'super_admin');
+  const canAttemptAdjust = profile?.role === 'super_admin' && Boolean(selectedCanteen?.track_stock);
 
   function handleRefresh() {
     void refetchCanteens();

@@ -7,15 +7,13 @@ import {
   BottomSheet,
   Button,
   Card,
-  Chip,
-  ChipRow,
   IconButton,
   Input,
-  SearchBar,
   Stepper,
   Text,
   useToast,
 } from '@/components/ui';
+import { ItemSearchDropdown } from './item-search-dropdown';
 import { useSaveSaleMutation } from '@/hooks/use-manager-queries';
 import {
   computeEffectiveAvailableStock,
@@ -76,7 +74,6 @@ export function SaleEditorModal({
     existingTodaySale ? String(existingTodaySale.other_amount) : '0',
   );
   const [description, setDescription] = useState(() => existingTodaySale?.description ?? '');
-  const [search, setSearch] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const stockMap = new Map(stockItems.map((i) => [i.id, i]));
@@ -98,16 +95,6 @@ export function SaleEditorModal({
     online: Number(onlineText || '0'),
     other: Number(otherText || '0'),
     tolerance: paymentTolerance,
-  });
-
-  const filteredCatalog = stockItems.filter((item) => {
-    const q = search.trim().toLowerCase();
-    if (!q) return true;
-    return (
-      item.name.toLowerCase().includes(q) ||
-      (item.name_hindi ?? '').toLowerCase().includes(q) ||
-      item.category_name.toLowerCase().includes(q)
-    );
   });
 
   const stockViolations = lines.filter((line) => {
@@ -229,30 +216,21 @@ export function SaleEditorModal({
         </View>
       ) : null}
 
-      <SearchBar
-        value={search}
-        onChangeText={setSearch}
+      <ItemSearchDropdown
+        items={stockItems}
         placeholder="Search item or Hindi name..."
-      />
-
-      <ChipRow>
-        {filteredCatalog.slice(0, 20).map((item) => {
+        selectedIds={new Set(lines.map((l) => l.item_id))}
+        getRightLabel={(item) => {
           const avail = computeEffectiveAvailableStock({
             currentStock: item.quantity,
             existingSaleQty: existingQtyByItem.get(item.id) ?? 0,
             stockMode: item.stock_mode,
             trackStock: Boolean(canteen?.track_stock),
           });
-          return (
-            <Chip
-              key={item.id}
-              label={`+ ${item.name} (${avail === null ? 'METER' : avail})`}
-              selected={lines.some((l) => l.item_id === item.id)}
-              onPress={() => addOrIncrementItem(item)}
-            />
-          );
-        })}
-      </ChipRow>
+          return avail === null ? 'METER' : `${avail} ${item.unit_abbr}`;
+        }}
+        onSelectItem={addOrIncrementItem}
+      />
 
       {lines.map((line) => {
         const st = stockMap.get(line.item_id);
