@@ -172,7 +172,7 @@ describe('role-based expo-router segment guards & global 401 handling', () => {
 });
 
 describe('Play Console & mobile store build readiness', () => {
-  it('enforces API 36 target/compile SDK, AAB store output, light theme, and valid assets', () => {
+  it('enforces API 36+ target/compile SDK, APK production output, light theme, and valid assets', () => {
     const mobileRoot = path.resolve(__dirname, '..');
     const appJson = JSON.parse(fs.readFileSync(path.join(mobileRoot, 'app.json'), 'utf8')) as {
       expo: {
@@ -249,8 +249,8 @@ describe('Play Console & mobile store build readiness', () => {
     expect(expo.android.blockedPermissions).toContain('android.permission.CAMERA');
     expect(expo.android.blockedPermissions).toContain('android.permission.RECORD_AUDIO');
 
-    expect(easJson.build.production.distribution).toBe('store');
-    expect(easJson.build.production.android.buildType).toBe('app-bundle');
+    expect(easJson.build.production.distribution).toBe('internal');
+    expect(easJson.build.production.android.buildType).toBe('apk');
     expect(easJson.build.production.env?.EXPO_PUBLIC_APP_ENV).toBe('production');
   });
 });
