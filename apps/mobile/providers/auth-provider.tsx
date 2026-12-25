@@ -13,7 +13,9 @@ import {
   loginWithUsername,
   type AuthProfileSummary,
   type LoginWithUsernameInput,
+  type UsernameLoginResult,
 } from '@gla-canteen/shared';
+import { loadBiometricMetaFlag } from '@/features/biometrics/secure-session';
 import {
   clearStoredMobileSession,
   getMobileApiClient,
@@ -24,11 +26,19 @@ import {
 import { getMobileConfig } from '@/lib/config';
 import type { MobileAuthStatus } from '@/lib/routing';
 
+interface PendingBiometricEnrollment {
+  user: AuthProfileSummary;
+  refreshToken: string;
+}
+
 interface AuthContextValue {
   status: MobileAuthStatus;
   profile: AuthProfileSummary | null;
   lastAuthError: string | null;
+  pendingEnrollment: PendingBiometricEnrollment | null;
+  dismissPendingEnrollment: () => void;
   signInWithUsername: (input: LoginWithUsernameInput) => Promise<AuthProfileSummary>;
+  completeBiometricUnlock: (result: UsernameLoginResult) => Promise<AuthProfileSummary>;
   refreshProfile: () => Promise<AuthProfileSummary | null>;
   signOut: () => Promise<void>;
   resetAuthGlobally: (reason?: string) => Promise<void>;
@@ -41,7 +51,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<MobileAuthStatus>('loading');
   const [profile, setProfile] = useState<AuthProfileSummary | null>(null);
   const [lastAuthError, setLastAuthError] = useState<string | null>(null);
+  const [pendingEnrollment, setPendingEnrollment] = useState<PendingBiometricEnrollment | null>(
+    null,
+  );
   const resettingRef = useRef(false);
+
+  const dismissPendingEnrollment = useCallback(() => {
+    setPendingEnrollment(null);
+  }, []);
 
   const loadActiveProfile = useCallback(
     async (userId: string): Promise<AuthProfileSummary | null> => {
@@ -93,6 +110,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     async function bootstrapSession() {
       try {
+        const bioMeta = await loadBiometricMetaFlag();
+        if (bioMeta?.enabled) {
+          await clearStoredMobileSession().catch(() => undefined);
+          if (!mounted) return;
+          setProfile(null);
+          setStatus('unauthenticated');
+          return;
+        }
+
         const session = await getStoredMobileSession();
 
         if (!mounted) return;
@@ -141,7 +167,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         input,
       );
 
-      await setStoredMobileSession(result);
+      const bioMeta = await loadBiometricMetaFlag();
+      const keepProtectedOnly = Boolean(bioMeta?.enabled && bioMeta.userId === result.user.id);
+      await setStoredMobileSession(result, { persistUnprotected: !keepProtectedOnly });
 
       const freshProfile = await loadActiveProfile(result.user.id);
       if (!freshProfile) {
@@ -150,6 +178,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
 
       queryClient.clear();
+      setProfile(freshProfile);
+      setStatus('authenticated');
+      setPendingEnrollment({
+        user: freshProfile,
+        refreshToken: result.session.refresh_token,
+      });
+      return freshProfile;
+    },
+    [loadActiveProfile, queryClient],
+  );
+
+  const completeBiometricUnlock = useCallback(
+    async (result: UsernameLoginResult): Promise<AuthProfileSummary> => {
+      setLastAuthError(null);
+      await setStoredMobileSession(result, { persistUnprotected: false });
+
+      const freshProfile = await loadActiveProfile(result.user.id);
+      if (!freshProfile) {
+        await clearStoredMobileSession().catch(() => undefined);
+        throw new Error('This account is inactive.');
+      }
+
+      queryClient.clear();
+      setPendingEnrollment(null);
       setProfile(freshProfile);
       setStatus('authenticated');
       return freshProfile;
@@ -208,7 +260,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         status,
         profile,
         lastAuthError,
+        pendingEnrollment,
+        dismissPendingEnrollment,
         signInWithUsername,
+        completeBiometricUnlock,
         refreshProfile,
         signOut,
         resetAuthGlobally,

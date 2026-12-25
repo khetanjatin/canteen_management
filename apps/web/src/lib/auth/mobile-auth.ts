@@ -34,7 +34,7 @@ export async function requireMobileUser(request: Request): Promise<MobileAuthRes
   }
 
   const pool = getPgPool(getDatabaseUrl());
-  const profile = await getActiveProfileByIdPg(pool, claims.sub);
+  const profile = await getActiveProfileByIdPg(pool, claims.sub, claims.sv);
   if (!profile) {
     return {
       ok: false,

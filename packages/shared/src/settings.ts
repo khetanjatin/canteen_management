@@ -24,6 +24,9 @@ export const AppSettingsSchemas = {
   late_grace_minutes: z.number().int().min(0),
   mobile_min_version: z.string().trim().min(1),
   mobile_current_version: z.string().trim().min(1),
+  biometric_login_enabled: z.boolean(),
+  biometric_lock_timeout_minutes: z.number().int().min(0).max(1440),
+  biometric_allowed_roles: z.array(z.enum(['manager', 'admin', 'super_admin'])),
   payroll_unmarked_attendance_mode: z.enum(['block', 'warn']),
   require_second_super_admin_for_clear: z.boolean(),
 } as const;
@@ -56,6 +59,9 @@ export const DEFAULT_SETTINGS: AppSettingsMap = {
   late_grace_minutes: 10,
   mobile_min_version: '5.0.0',
   mobile_current_version: '5.0.3',
+  biometric_login_enabled: true,
+  biometric_lock_timeout_minutes: 5,
+  biometric_allowed_roles: ['manager', 'admin', 'super_admin'],
   payroll_unmarked_attendance_mode: 'block',
   require_second_super_admin_for_clear: true,
 };

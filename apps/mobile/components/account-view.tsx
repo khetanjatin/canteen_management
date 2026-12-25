@@ -1,44 +1,43 @@
 import Constants from 'expo-constants';
 import { useRouter } from 'expo-router';
-import { CalendarCheck, FileText, KeyRound, LogOut, Palette } from 'lucide-react-native';
-import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
-import { BackHeader } from '@/components/layout/mobile-headers';
 import {
-  Avatar,
-  Badge,
-  BottomSheet,
-  Button,
-  Card,
-  ConfirmSheet,
-  Input,
-  ListRow,
-  Screen,
-  SectionHeader,
-  Text,
-  useToast,
-} from '@/components/ui';
-import { useCanteenByIdQuery, useChangePasswordMutation } from '@/hooks/use-canteen-queries';
-import { hapticError, hapticSuccess } from '@/lib/haptics';
+  CalendarCheck,
+  FileText,
+  Fingerprint,
+  Info,
+  KeyRound,
+  LogOut,
+  Palette,
+  ScanFace,
+  ShieldCheck,
+} from 'lucide-react-native';
+import { useState } from 'react';
+import { StyleSheet, Switch, View } from 'react-native';
+import { BackHeader } from '@/components/layout/mobile-headers';
+import { Avatar, Badge, Button, Card, ListRow, Screen, SectionHeader, Text } from '@/components/ui';
+import { useBiometrics } from '@/features/biometrics';
+import { useCanteenByIdQuery } from '@/hooks/use-canteen-queries';
+import { hapticSuccess } from '@/lib/haptics';
 import { useAppTheme } from '@/lib/theme';
 import { useAuth } from '@/providers/auth-provider';
+import { ChangePasswordSheet } from './change-password-sheet';
+import { SignOutSheet } from './sign-out-sheet';
+
+function BiometricLeadingIcon({ label, color }: { label: string; color: string }) {
+  if (label === 'Face ID') return <ScanFace size={18} color={color} />;
+  if (label === 'Fingerprint') return <Fingerprint size={18} color={color} />;
+  return <ShieldCheck size={18} color={color} />;
+}
 
 export function AccountView() {
   const theme = useAppTheme();
   const router = useRouter();
-  const toast = useToast();
-  const { profile, signOut } = useAuth();
+  const { profile, resetAuthGlobally } = useAuth();
+  const biometrics = useBiometrics();
   const canteenQuery = useCanteenByIdQuery(profile?.canteen_id);
-  const changePasswordMutation = useChangePasswordMutation();
 
   const [passwordSheetOpen, setPasswordSheetOpen] = useState(false);
-  const [currentPassword, setCurrentPassword] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [passwordError, setPasswordError] = useState<string | null>(null);
-  const [updatingPassword, setUpdatingPassword] = useState(false);
-
-  const [signOutConfirmOpen, setSignOutConfirmOpen] = useState(false);
+  const [signOutSheetOpen, setSignOutSheetOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
 
   const displayName = profile?.name || profile?.username || 'Canteen User';
@@ -50,57 +49,25 @@ export function AccountView() {
         : 'Manager';
   const appVersion = Constants.expoConfig?.version ?? '2.0.0';
 
-  async function handlePasswordSave() {
-    setPasswordError(null);
-    if (!currentPassword) {
-      setPasswordError('Current password is required.');
-      hapticError();
-      return;
-    }
-    if (newPassword.length < 8) {
-      setPasswordError('Password must be at least 8 characters.');
-      hapticError();
-      return;
-    }
-    if (newPassword === currentPassword) {
-      setPasswordError('New password must differ from current password.');
-      hapticError();
-      return;
-    }
-    if (newPassword !== confirmPassword) {
-      setPasswordError('Passwords do not match.');
-      hapticError();
-      return;
-    }
+  const timeoutLabel =
+    biometrics.policy.lockTimeoutMinutes <= 0
+      ? 'Auto-lock: immediately when backgrounded'
+      : `Auto-lock: after ${biometrics.policy.lockTimeoutMinutes} min in background`;
 
-    setUpdatingPassword(true);
-    try {
-      await changePasswordMutation.mutateAsync({
-        current_password: currentPassword,
-        new_password: newPassword,
-      });
-      hapticSuccess();
-      toast.success('Password updated successfully.');
-      setCurrentPassword('');
-      setNewPassword('');
-      setConfirmPassword('');
-      setPasswordSheetOpen(false);
-    } catch (err) {
-      setPasswordError(err instanceof Error ? err.message : 'Unable to update password.');
-      hapticError();
-    } finally {
-      setUpdatingPassword(false);
-    }
-  }
+  const showBiometricToggle = biometrics.capability.available && biometrics.isAllowedForUser;
+  const showSetupHint =
+    biometrics.isAllowedForUser &&
+    biometrics.capability.supported &&
+    !biometrics.capability.enrolled;
 
-  async function handleConfirmSignOut() {
+  async function executeSignOut(keepBiometrics: boolean) {
     setSigningOut(true);
     try {
-      await signOut();
+      await biometrics.signOutWithChoice(keepBiometrics);
       hapticSuccess();
     } finally {
       setSigningOut(false);
-      setSignOutConfirmOpen(false);
+      setSignOutSheetOpen(false);
     }
   }
 
@@ -145,6 +112,41 @@ export function AccountView() {
 
       <SectionHeader title="Security & App" />
       <Card padding={0} style={styles.groupedCard}>
+        {showBiometricToggle ? (
+          <ListRow
+            padded
+            title={`${biometrics.capability.label} Login`}
+            subtitle={timeoutLabel}
+            left={
+              <BiometricLeadingIcon
+                label={biometrics.capability.label}
+                color={theme.tokens.colors.accent.solid}
+              />
+            }
+            divider
+            badge={
+              <Switch
+                value={biometrics.isEnabledForCurrentUser}
+                disabled={biometrics.toggling}
+                onValueChange={(next) => {
+                  void (next ? biometrics.enableFromAccount() : biometrics.disableFromAccount());
+                }}
+                accessibilityLabel={`Toggle ${biometrics.capability.label} login`}
+              />
+            }
+          />
+        ) : null}
+
+        {showSetupHint ? (
+          <ListRow
+            padded
+            title={`${biometrics.capability.label} Available`}
+            subtitle="Set up biometrics in your device Settings to enable faster unlock."
+            left={<Info size={18} color={theme.colors.textMuted} />}
+            divider
+          />
+        ) : null}
+
         <ListRow
           padded
           title="Change Password"
@@ -152,12 +154,7 @@ export function AccountView() {
           left={<KeyRound size={18} color={theme.colors.textSecondary} />}
           chevron
           divider
-          onPress={() => {
-            setPasswordError(null);
-            setNewPassword('');
-            setConfirmPassword('');
-            setPasswordSheetOpen(true);
-          }}
+          onPress={() => setPasswordSheetOpen(true)}
         />
         <ListRow
           padded
@@ -182,97 +179,34 @@ export function AccountView() {
           variant="danger"
           size="primary"
           icon={<LogOut size={16} color="#FFFFFF" />}
-          onPress={() => setSignOutConfirmOpen(true)}
+          onPress={() => setSignOutSheetOpen(true)}
         />
       </View>
 
-      <BottomSheet
+      <ChangePasswordSheet
         open={passwordSheetOpen}
         onClose={() => setPasswordSheetOpen(false)}
-        title="Change Password"
-        subtitle="Minimum 8 characters"
-        snapPoints={['65%', '90%']}
-        footer={
-          <View style={styles.sheetFooter}>
-            <Button
-              title="Cancel"
-              variant="secondary"
-              size="compact"
-              style={{ flex: 1 }}
-              onPress={() => setPasswordSheetOpen(false)}
-            />
-            <Button
-              title="Update Password"
-              variant="primary"
-              size="compact"
-              loading={updatingPassword}
-              style={{ flex: 1 }}
-              onPress={() => void handlePasswordSave()}
-            />
-          </View>
-        }
-      >
-        <View style={styles.sheetBody}>
-          <Input
-            label="Current Password"
-            secureTextEntry
-            value={currentPassword}
-            onChangeText={setCurrentPassword}
-            placeholder="Enter current password"
-          />
-          <Input
-            label="New Password"
-            secureTextEntry
-            value={newPassword}
-            onChangeText={setNewPassword}
-            placeholder="Enter new password"
-          />
-          <Input
-            label="Confirm Password"
-            secureTextEntry
-            value={confirmPassword}
-            onChangeText={setConfirmPassword}
-            placeholder="Re-enter new password"
-            error={passwordError ?? undefined}
-          />
-        </View>
-      </BottomSheet>
+        onPasswordChanged={async () => {
+          await biometrics.invalidateBiometricsOnPasswordChange();
+          await resetAuthGlobally('Password changed. Please sign in with your new password.');
+        }}
+      />
 
-      <ConfirmSheet
-        open={signOutConfirmOpen}
-        onClose={() => setSignOutConfirmOpen(false)}
-        title="Sign Out"
-        message="You will need your username and password to sign back in on this device."
-        confirmLabel="Sign Out"
-        confirmVariant="danger"
+      <SignOutSheet
+        open={signOutSheetOpen}
+        onClose={() => setSignOutSheetOpen(false)}
+        biometricEnabled={biometrics.isEnabledForCurrentUser}
+        biometricLabel={biometrics.capability.label}
         loading={signingOut}
-        onConfirm={() => void handleConfirmSignOut()}
+        onSignOut={executeSignOut}
       />
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  profileRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  profileMeta: {
-    flex: 1,
-    gap: 2,
-  },
-  groupedCard: {
-    overflow: 'hidden',
-  },
-  signOutWrap: {
-    marginTop: 8,
-  },
-  sheetBody: {
-    gap: 12,
-  },
-  sheetFooter: {
-    flexDirection: 'row',
-    gap: 10,
-  },
+  profileRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  profileMeta: { flex: 1, gap: 2 },
+  groupedCard: { overflow: 'hidden' },
+  signOutWrap: { marginTop: 8 },
 });

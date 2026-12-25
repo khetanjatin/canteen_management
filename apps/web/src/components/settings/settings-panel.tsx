@@ -9,7 +9,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { RelativeTimestamp, Switch } from '@/components/ui/controls';
+import { Checkbox, RelativeTimestamp, Switch } from '@/components/ui/controls';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { PageHeader, SettingRow } from '@/components/ui/states';
@@ -626,6 +626,69 @@ export function SettingsPanel({ initialData }: { initialData: SettingsPayload })
                     value={draft.mobile_current_version}
                     onChange={(e) => updateField('mobile_current_version', e.target.value)}
                   />
+                </SettingRow>
+                <SettingRow
+                  htmlFor="biometric_login_enabled"
+                  label="Biometric Quick Unlock"
+                  description="Allow Fingerprint / Face ID unlock on mobile devices."
+                  error={fieldErrors.biometric_login_enabled}
+                >
+                  <div className="flex justify-end">
+                    <Switch
+                      id="biometric_login_enabled"
+                      checked={draft.biometric_login_enabled}
+                      onCheckedChange={(v) => updateField('biometric_login_enabled', v)}
+                    />
+                  </div>
+                </SettingRow>
+                <SettingRow
+                  htmlFor="biometric_lock_timeout_minutes"
+                  label="Background Lock Timeout (Minutes)"
+                  description="Require biometrics after N minutes in background (0 = always lock on resume)."
+                  error={fieldErrors.biometric_lock_timeout_minutes}
+                >
+                  <Input
+                    id="biometric_lock_timeout_minutes"
+                    type="number"
+                    min={0}
+                    max={1440}
+                    className="tabular-nums"
+                    value={draft.biometric_lock_timeout_minutes}
+                    onChange={(e) =>
+                      updateField('biometric_lock_timeout_minutes', Number(e.target.value))
+                    }
+                  />
+                </SettingRow>
+                <SettingRow
+                  label="Allowed Roles for Biometrics"
+                  description="Select which mobile roles may enroll biometric quick unlock."
+                  error={fieldErrors.biometric_allowed_roles}
+                >
+                  <div className="flex flex-wrap justify-end gap-4">
+                    {(['manager', 'admin', 'super_admin'] as const).map((role) => {
+                      const checked = draft.biometric_allowed_roles.includes(role);
+                      return (
+                        <Checkbox
+                          key={role}
+                          id={`bio_role_${role}`}
+                          label={
+                            role === 'super_admin'
+                              ? 'Super Admin'
+                              : role === 'admin'
+                                ? 'Admin'
+                                : 'Manager'
+                          }
+                          checked={checked}
+                          onCheckedChange={(isChecked) => {
+                            const next = isChecked
+                              ? Array.from(new Set([...draft.biometric_allowed_roles, role]))
+                              : draft.biometric_allowed_roles.filter((r) => r !== role);
+                            updateField('biometric_allowed_roles', next);
+                          }}
+                        />
+                      );
+                    })}
+                  </div>
                 </SettingRow>
               </CardContent>
             </Card>

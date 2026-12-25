@@ -27,11 +27,12 @@ export async function POST(request: Request) {
     );
   }
 
-  const isPublicVersionGate =
-    parsed.data.kind === 'rpc' && parsed.data.fn === 'get_mobile_version_config';
+  const isPublicEndpoint =
+    parsed.data.kind === 'rpc' &&
+    (parsed.data.fn === 'get_mobile_version_config' || parsed.data.fn === 'log_biometric_event');
 
   let userId: string | null = null;
-  if (!isPublicVersionGate) {
+  if (!isPublicEndpoint) {
     const auth = await requireMobileUser(request);
     if (!auth.ok) {
       return auth.response;

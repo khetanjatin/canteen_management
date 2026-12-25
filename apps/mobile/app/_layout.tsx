@@ -19,6 +19,7 @@ import { createMobileQueryClient } from '@/lib/query-client';
 import { resolveMobileRedirect } from '@/lib/routing';
 import { emitMobileUnauthorized } from '@/lib/api-client';
 import { useAppTheme } from '@/lib/theme';
+import { BiometricProvider } from '@/features/biometrics';
 import { AuthProvider, useAuth } from '@/providers/auth-provider';
 import { ServerTimeProvider } from '@/providers/server-time-provider';
 import { VersionGateProvider } from '@/providers/version-gate-provider';
@@ -120,9 +121,11 @@ export default function RootLayout() {
             <ToastProvider>
               <AuthProvider>
                 <VersionGateProvider>
-                  <ServerTimeProvider>
-                    <AuthNavigationGate fontsReady={fontsReady} />
-                  </ServerTimeProvider>
+                  <BiometricProvider>
+                    <ServerTimeProvider>
+                      <AuthNavigationGate fontsReady={fontsReady} />
+                    </ServerTimeProvider>
+                  </BiometricProvider>
                 </VersionGateProvider>
               </AuthProvider>
             </ToastProvider>,

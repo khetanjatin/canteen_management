@@ -1,4 +1,4 @@
-﻿export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
+export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
 
 export type Database = {
   graphql_public: {
@@ -1786,6 +1786,10 @@ export type Database = {
       is_own_staff: { Args: { p_staff_id: string }; Returns: boolean };
       is_staff_in_canteen: { Args: { p_canteen_id: string; p_staff_id: string }; Returns: boolean };
       lock_canteen: { Args: { p_id: string; p_reason?: string }; Returns: Json };
+      log_biometric_event: {
+        Args: { p_event: string; p_label?: string; p_reason?: string; p_user_id?: string };
+        Returns: undefined;
+      };
       mark_payslip_paid: { Args: { p_paid_on?: string; p_payslip_id: string }; Returns: Json };
       mark_run_all_paid: { Args: { p_paid_on?: string; p_run_id: string }; Returns: Json };
       preview_clear_all_data: { Args: Record<PropertyKey, never>; Returns: Json };

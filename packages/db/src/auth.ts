@@ -26,16 +26,19 @@ import {
 
 export interface ActiveProfileRecord extends AuthProfileSummary {
   is_active: boolean;
+  session_version?: number;
 }
 
 export async function getActiveProfileByIdPg(
   pool: Pool,
   userId: string,
+  expectedSessionVersion?: number,
 ): Promise<ActiveProfileRecord | null> {
   const res = await pool.query<ActiveProfileRecord>(
-    `select id, username, name, role, canteen_id, is_active
-     from public.profiles
-     where id = $1
+    `select p.id, p.username, p.name, p.role, p.canteen_id, p.is_active, coalesce(uc.session_version, 1) as session_version
+     from public.profiles p
+     left join public.user_credentials uc on uc.user_id = p.id
+     where p.id = $1
      limit 1`,
     [userId],
   );
@@ -43,17 +46,28 @@ export async function getActiveProfileByIdPg(
   if (!row || !row.is_active) {
     return null;
   }
+  if (
+    expectedSessionVersion !== undefined &&
+    row.session_version !== undefined &&
+    expectedSessionVersion !== row.session_version
+  ) {
+    return null;
+  }
   return row;
 }
 
-function issueSessionPair(user: AuthProfileSummary, jwtSecret: string): UsernameLoginResult {
+function issueSessionPair(
+  user: AuthProfileSummary,
+  jwtSecret: string,
+  sessionVersion: number,
+): UsernameLoginResult {
   const access = signAuthToken(
-    { sub: user.id, role: user.role, type: 'access' },
+    { sub: user.id, role: user.role, type: 'access', sv: sessionVersion },
     jwtSecret,
     ACCESS_TOKEN_TTL_SECONDS,
   );
   const refresh = signAuthToken(
-    { sub: user.id, role: user.role, type: 'refresh' },
+    { sub: user.id, role: user.role, type: 'refresh', sv: sessionVersion },
     jwtSecret,
     REFRESH_TOKEN_TTL_SECONDS,
   );
@@ -84,8 +98,9 @@ export async function loginWithUsernamePg(
     canteen_id: string | null;
     is_active: boolean;
     password_hash: string | null;
+    session_version: number | null;
   }>(
-    `select p.id, p.username, p.name, p.role, p.canteen_id, p.is_active, uc.password_hash
+    `select p.id, p.username, p.name, p.role, p.canteen_id, p.is_active, uc.password_hash, uc.session_version
      from public.profiles p
      left join public.user_credentials uc on uc.user_id = p.id
      where p.username = $1
@@ -120,7 +135,7 @@ export async function loginWithUsernamePg(
     canteen_id: row.canteen_id,
   };
 
-  return issueSessionPair(user, jwtSecret);
+  return issueSessionPair(user, jwtSecret, row.session_version ?? 1);
 }
 
 export async function refreshSessionPg(
@@ -133,7 +148,7 @@ export async function refreshSessionPg(
     return null;
   }
 
-  const profile = await getActiveProfileByIdPg(pool, verified.sub);
+  const profile = await getActiveProfileByIdPg(pool, verified.sub, verified.sv);
   if (!profile) {
     return null;
   }
@@ -145,7 +160,7 @@ export async function refreshSessionPg(
     role: profile.role,
     canteen_id: profile.canteen_id,
   };
-  return issueSessionPair(user, jwtSecret);
+  return issueSessionPair(user, jwtSecret, profile.session_version ?? 1);
 }
 
 export async function createUserPg(
@@ -223,7 +238,11 @@ export async function changeOwnPasswordPg(
   const newHash = await hashPassword(parsed.new_password);
   await withPgTransaction(pool, null, async (client) => {
     await client.query(
-      `update public.user_credentials set password_hash = $2, updated_at = now() where user_id = $1`,
+      `update public.user_credentials
+       set password_hash = $2,
+           session_version = session_version + 1,
+           updated_at = now()
+       where user_id = $1`,
       [userId, newHash],
     );
     await client.query(
@@ -259,7 +278,9 @@ export async function adminResetPasswordPg(
       `insert into public.user_credentials (user_id, password_hash, updated_at)
        values ($1, $2, now())
        on conflict (user_id) do update
-       set password_hash = excluded.password_hash, updated_at = now()`,
+       set password_hash = excluded.password_hash,
+           session_version = public.user_credentials.session_version + 1,
+           updated_at = now()`,
       [parsed.target_user_id, newHash],
     );
     await client.query(

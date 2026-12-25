@@ -68,6 +68,9 @@ describe('Settings validation, write-only secrets, and audit formatting', () => 
     expect(okResult.ok).toBe(true);
     if (okResult.ok) {
       expect(okResult.data.backup_recipients).toEqual(['ops@example.com', 'finance@example.com']);
+      expect(okResult.data.biometric_login_enabled).toBe(true);
+      expect(okResult.data.biometric_lock_timeout_minutes).toBe(5);
+      expect(okResult.data.biometric_allowed_roles).toEqual(['manager', 'admin', 'super_admin']);
       expect(okResult.data.smtp_password).toBeUndefined();
     }
 

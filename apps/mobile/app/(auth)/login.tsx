@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { ShieldCheck } from 'lucide-react-native';
+import { Fingerprint, ScanFace, ShieldCheck } from 'lucide-react-native';
 import { APP_NAME, LoginWithUsernameSchema } from '@gla-canteen/shared';
 import { Badge, Button, Card, Input, Screen, Text } from '@/components/ui';
+import { useBiometrics } from '@/features/biometrics';
 import { getMobileConfig } from '@/lib/config';
 import { useAppTheme } from '@/lib/theme';
 import { useAuth } from '@/providers/auth-provider';
@@ -12,6 +13,7 @@ export default function LoginScreen() {
   const theme = useAppTheme();
   const { signInWithUsername, lastAuthError } = useAuth();
   const { gate } = useVersionGate();
+  const biometrics = useBiometrics();
   const config = getMobileConfig();
 
   const [username, setUsername] = useState('');
@@ -116,6 +118,25 @@ export default function LoginScreen() {
           onPress={() => void handleLogin()}
           loading={submitting}
         />
+
+        {biometrics.canQuickUnlockOnLogin ? (
+          <Button
+            title={`Unlock with ${biometrics.capability.label}`}
+            variant="secondary"
+            size="compact"
+            disabled={submitting || biometrics.unlocking}
+            icon={
+              biometrics.capability.label === 'Face ID' ? (
+                <ScanFace size={16} color={theme.tokens.colors.accent.solid} />
+              ) : biometrics.capability.label === 'Fingerprint' ? (
+                <Fingerprint size={16} color={theme.tokens.colors.accent.solid} />
+              ) : (
+                <ShieldCheck size={16} color={theme.tokens.colors.accent.solid} />
+              )
+            }
+            onPress={() => biometrics.requestColdStartUnlock()}
+          />
+        ) : null}
       </Card>
 
       <Text variant="caption" tone="muted" align="center">

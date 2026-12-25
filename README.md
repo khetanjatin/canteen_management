@@ -49,6 +49,10 @@ See [PROJECT_BRIEF.md](./PROJECT_BRIEF.md) for architecture, roles, business rul
    pnpm test
    ```
 
+## Mobile App & Biometrics Note
+
+- Biometric login (Face ID / Fingerprint via `expo-local-authentication` + hardware-protected `expo-secure-store` entries) requires a native **development build (EAS Dev Client)** or standalone production build (`eas build --profile development` / `production`), not Expo Go, so native Face ID usage descriptions and OS biometric authentication prompts work properly.
+
 ## Common Commands
 
 Run across all workspaces via Turborepo:

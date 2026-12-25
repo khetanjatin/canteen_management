@@ -14,6 +14,7 @@ export interface AuthJwtPayload {
   sub: string;
   role: UserRole;
   type: 'access' | 'refresh';
+  sv?: number;
   iat: number;
   exp: number;
 }
@@ -117,7 +118,7 @@ function base64UrlDecodeToString(input: string): string {
 }
 
 export function signAuthToken(
-  claims: { sub: string; role: UserRole; type: 'access' | 'refresh' },
+  claims: { sub: string; role: UserRole; type: 'access' | 'refresh'; sv?: number },
   secret: string,
   ttlSeconds: number,
   nowMs: number = Date.now(),
@@ -128,6 +129,7 @@ export function signAuthToken(
     sub: claims.sub,
     role: claims.role,
     type: claims.type,
+    ...(typeof claims.sv === 'number' ? { sv: claims.sv } : {}),
     iat,
     exp,
   };
@@ -182,6 +184,7 @@ export function verifyAuthToken(
       !payload.sub ||
       (payload.role !== 'manager' && payload.role !== 'admin' && payload.role !== 'super_admin') ||
       (payload.type !== 'access' && payload.type !== 'refresh') ||
+      (payload.sv !== undefined && typeof payload.sv !== 'number') ||
       typeof payload.exp !== 'number' ||
       typeof payload.iat !== 'number'
     ) {

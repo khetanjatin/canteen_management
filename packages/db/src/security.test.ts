@@ -19,7 +19,12 @@ describe('@gla-canteen/db security & JWT helpers', () => {
     const secret = '0123456789abcdef0123456789abcdef';
     const now = 1_700_000_000_000;
     const access = signAuthToken(
-      { sub: '10000000-0000-0000-0000-000000000001', role: 'super_admin', type: 'access' },
+      {
+        sub: '10000000-0000-0000-0000-000000000001',
+        role: 'super_admin',
+        type: 'access',
+        sv: 3,
+      },
       secret,
       3600,
       now,
@@ -28,6 +33,21 @@ describe('@gla-canteen/db security & JWT helpers', () => {
     const decoded = verifyAuthToken(access.token, secret, 'access', now + 1000);
     expect(decoded?.sub).toBe('10000000-0000-0000-0000-000000000001');
     expect(decoded?.role).toBe('super_admin');
+    expect(decoded?.sv).toBe(3);
+
+    const refresh = signAuthToken(
+      {
+        sub: '10000000-0000-0000-0000-000000000001',
+        role: 'super_admin',
+        type: 'refresh',
+        sv: 3,
+      },
+      secret,
+      3600,
+      now,
+    );
+    const decodedRefresh = verifyAuthToken(refresh.token, secret, 'refresh', now + 1000);
+    expect(decodedRefresh?.sv).toBe(3);
 
     expect(verifyAuthToken(access.token, secret, 'refresh', now + 1000)).toBeNull();
     expect(verifyAuthToken(access.token, secret, 'access', now + 3_700_000)).toBeNull();

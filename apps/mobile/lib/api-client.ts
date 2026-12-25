@@ -54,8 +54,13 @@ export async function getStoredMobileSession(): Promise<MobileStoredSession | nu
   }
 }
 
+export function getInMemoryRefreshToken(): string | null {
+  return memorySession?.refresh_token ?? null;
+}
+
 export async function setStoredMobileSession(
   result: UsernameLoginResult,
+  options?: { persistUnprotected?: boolean },
 ): Promise<MobileStoredSession> {
   const next: MobileStoredSession = {
     access_token: result.session.access_token,
@@ -64,13 +69,37 @@ export async function setStoredMobileSession(
     user: result.user,
   };
   memorySession = next;
-  await storage.setItem(SESSION_STORAGE_KEY, JSON.stringify(next));
+  if (options?.persistUnprotected === false) {
+    await storage.removeItem(SESSION_STORAGE_KEY).catch(() => undefined);
+  } else {
+    await storage.setItem(SESSION_STORAGE_KEY, JSON.stringify(next));
+  }
   return next;
 }
 
 export async function clearStoredMobileSession(): Promise<void> {
   memorySession = null;
   await storage.removeItem(SESSION_STORAGE_KEY);
+}
+
+export async function refreshWithExplicitToken(refreshToken: string): Promise<UsernameLoginResult> {
+  const config = getMobileConfig();
+  const res = await fetch(`${config.apiUrl}/api/mobile/auth/refresh`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ refresh_token: refreshToken }),
+  });
+
+  if (!res.ok) {
+    const payload = (await res.json().catch(() => ({}))) as { error?: string };
+    const err = new Error(payload.error || 'Session expired or revoked') as Error & {
+      status?: number;
+    };
+    err.status = res.status;
+    throw err;
+  }
+
+  return (await res.json()) as UsernameLoginResult;
 }
 
 export async function refreshStoredMobileSession(): Promise<MobileStoredSession | null> {
@@ -100,7 +129,9 @@ export async function refreshStoredMobileSession(): Promise<MobileStoredSession 
     }
 
     const data = (await res.json()) as UsernameLoginResult;
-    return setStoredMobileSession(data);
+    // Keep same persistence mode (if unprotected storage wasn't stored, keep memory-only)
+    const persistedBefore = Boolean(await storage.getItem(SESSION_STORAGE_KEY));
+    return setStoredMobileSession(data, { persistUnprotected: persistedBefore });
   })().finally(() => {
     refreshPromise = null;
   });
@@ -128,7 +159,9 @@ export function getMobileApiClient(): CanteenDbClient {
 
   cachedClient = createDescriptorDbClient(async (request) => {
     const config = getMobileConfig();
-    const isPublic = request.kind === 'rpc' && request.fn === 'get_mobile_version_config';
+    const isPublic =
+      request.kind === 'rpc' &&
+      (request.fn === 'get_mobile_version_config' || request.fn === 'log_biometric_event');
     const token = isPublic ? null : await getValidMobileAccessToken();
 
     const headers: Record<string, string> = {

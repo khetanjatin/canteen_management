@@ -59,9 +59,16 @@ export const SETTINGS_GROUPS: readonly SettingsGroupMeta[] = [
   },
   {
     id: 'mobile',
-    title: 'Mobile Version Gate',
-    description: 'Minimum forced-update and latest advertised mobile app versions.',
-    keys: ['mobile_min_version', 'mobile_current_version'],
+    title: 'Mobile App & Biometrics',
+    description:
+      'Minimum forced-update versions, latest advertised version, and mobile biometric lock rules.',
+    keys: [
+      'mobile_min_version',
+      'mobile_current_version',
+      'biometric_login_enabled',
+      'biometric_lock_timeout_minutes',
+      'biometric_allowed_roles',
+    ],
   },
 ];
 
@@ -114,6 +121,9 @@ export function validateSettingsDraft(
     late_grace_minutes: draft.late_grace_minutes,
     mobile_min_version: draft.mobile_min_version,
     mobile_current_version: draft.mobile_current_version,
+    biometric_login_enabled: draft.biometric_login_enabled,
+    biometric_lock_timeout_minutes: draft.biometric_lock_timeout_minutes,
+    biometric_allowed_roles: draft.biometric_allowed_roles,
     payroll_unmarked_attendance_mode: draft.payroll_unmarked_attendance_mode,
     require_second_super_admin_for_clear: draft.require_second_super_admin_for_clear,
     ...(draft.smtpPasswordInput.trim() ? { smtp_password: draft.smtpPasswordInput } : {}),

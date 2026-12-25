@@ -21,6 +21,9 @@ insert into public.app_settings (key, value, description) values
   ('late_grace_minutes',          '10',             'Default grace before a check-in counts as late'),
   ('mobile_min_version',                    '"5.0.0"',        'Force-update gate'),
   ('mobile_current_version',                '"5.0.3"',        'Latest mobile version'),
+  ('biometric_login_enabled',               'true',           'Allow fingerprint / Face ID quick unlock on mobile'),
+  ('biometric_lock_timeout_minutes',        '5',              'Minutes in background before mobile requires biometric unlock (0 = always)'),
+  ('biometric_allowed_roles',               '["manager","admin","super_admin"]', 'Roles allowed to enroll and use biometric unlock on mobile'),
   ('payroll_unmarked_attendance_mode',      '"block"',        'Behavior when finalizing payroll with unmarked attendance days: block or warn'),
   ('require_second_super_admin_for_clear',  'true',           'Require a second distinct super_admin approval before clearing operational data')
 on conflict (key) do nothing;

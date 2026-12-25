@@ -122,11 +122,14 @@ describe('RPC Zod schemas', () => {
 });
 
 describe('app_settings schemas & defaults', () => {
-  it('defines defaults for all 21 settings keys', () => {
-    expect(APP_SETTING_KEYS).toHaveLength(21);
+  it('defines defaults for all 24 settings keys', () => {
+    expect(APP_SETTING_KEYS).toHaveLength(24);
     for (const key of APP_SETTING_KEYS) {
       expect(parseSettingValue(key, DEFAULT_SETTINGS[key])).toEqual(DEFAULT_SETTINGS[key]);
     }
+    expect(DEFAULT_SETTINGS.biometric_login_enabled).toBe(true);
+    expect(DEFAULT_SETTINGS.biometric_lock_timeout_minutes).toBe(5);
+    expect(DEFAULT_SETTINGS.biometric_allowed_roles).toEqual(['manager', 'admin', 'super_admin']);
   });
 
   it('parses settings rows over defaults and rejects invalid values', () => {
