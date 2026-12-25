@@ -9,7 +9,8 @@
     "build": "expo export --platform web",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "eas-build-post-install": "pnpm --filter @gla-canteen/shared build"
   },
   "dependencies": {
     "@expo-google-fonts/inter": "^0.4.3",
