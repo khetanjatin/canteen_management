@@ -98,7 +98,7 @@ export function Button({
       ) : (
         <View style={styles.buttonInner}>
           {icon}
-          <Text variant="bodyStrong" style={{ color: palette.fg }} numberOfLines={1}>
+          <Text variant="bodyStrong" style={{ color: palette.fg, textAlign: 'center' }}>
             {title}
           </Text>
         </View>
