@@ -53,6 +53,29 @@ See [PROJECT_BRIEF.md](./PROJECT_BRIEF.md) for architecture, roles, business rul
 
 - Biometric login (Face ID / Fingerprint via `expo-local-authentication` + hardware-protected `expo-secure-store` entries) requires a native **development build (EAS Dev Client)** or standalone production build (`eas build --profile development` / `production`), not Expo Go, so native Face ID usage descriptions and OS biometric authentication prompts work properly.
 
+## Windows Server Production Deployment (PM2)
+
+Use [ecosystem.config.cjs](./ecosystem.config.cjs) at the repository root to run `gla-canteen-web` (Next.js) and `gla-canteen-worker` (background scheduler + backup HTTP server) directly under Node 20 without `.cmd` shell wrappers:
+
+1. Build all workspaces and run database migrations in PowerShell:
+
+   ```powershell
+   pnpm install --frozen-lockfile
+   pnpm build
+   pnpm db:migrate
+   ```
+
+2. Ensure production `.env` / `.env.local` values are set in `apps/web` and `apps/worker` (matching `DATABASE_URL`, `AUTH_JWT_SECRET`, and `APP_SETTINGS_ENCRYPTION_KEY`; `ecosystem.config.cjs` defaults web to port `3001`, worker to port `4002`, and `WORKER_URL` to `http://127.0.0.1:4002`, overrideable via `.env.production`).
+3. Start and save with PM2:
+
+   ```powershell
+   npm install -g pm2
+   pm2 start ecosystem.config.cjs --env production
+   pm2 save
+   ```
+
+4. Logs are written to `./logs/web-*.log` and `./logs/worker-*.log`. Use `pm2 status` and `pm2 logs` to inspect processes, and place `apps/web` (port `3001`) behind IIS / Caddy / Nginx for HTTPS termination (keep `apps/worker` port `4002` bound to localhost / internal firewall only).
+
 ## Common Commands
 
 Run across all workspaces via Turborepo:
