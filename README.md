@@ -76,6 +76,20 @@ Use [ecosystem.config.cjs](./ecosystem.config.cjs) at the repository root to run
 
 4. Logs are written to `./logs/web-*.log` and `./logs/worker-*.log`. Use `pm2 status` and `pm2 logs` to inspect processes, and place `apps/web` (port `3001`) behind IIS / Caddy / Nginx for HTTPS termination (keep `apps/worker` port `4002` bound to localhost / internal firewall only).
 
+## V1 Data Migration (Export & Import)
+
+1. Download a JSON backup from the running V1 backend (replace `4000` with your V1 backend port if different):
+
+   ```powershell
+   Invoke-WebRequest -Uri "http://127.0.0.1:4000/canteen_store/backup/download" -OutFile "v1-backup.json"
+   ```
+
+2. Import that backup into V2 PostgreSQL from the V2 root (after `pnpm build` and `pnpm db:migrate`; clears existing operational tables except `superadmin` before importing):
+
+   ```powershell
+   node --env-file=.env scripts/import-v1-backup.mjs v1-backup.json
+   ```
+
 ## Common Commands
 
 Run across all workspaces via Turborepo:
