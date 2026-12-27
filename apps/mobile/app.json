@@ -1,9 +1,9 @@
 {
   "expo": {
-    "name": "GLA Canteen",
+    "name": "GLA Canteen v2",
     "slug": "canteen-app-2",
     "version": "5.0.3",
-    "scheme": "gla-canteen",
+    "scheme": "gla-canteen-v2",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "primaryColor": "#0F766E",
@@ -11,14 +11,14 @@
     "icon": "./assets/images/icon.png",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.khetan.canteenstore",
+      "bundleIdentifier": "com.khetan.canteenstore.v2",
       "buildNumber": "100",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
-      "package": "com.khetan.canteenstore",
+      "package": "com.khetan.canteenstore.v2",
       "versionCode": 100,
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon-foreground.png",
@@ -44,7 +44,7 @@
       [
         "expo-local-authentication",
         {
-          "faceIDPermission": "Unlock GLA Canteen with Face ID"
+          "faceIDPermission": "Unlock GLA Canteen v2 with Face ID"
         }
       ],
       [

@@ -214,9 +214,9 @@ describe('Play Console & mobile store build readiness', () => {
     expect(expo.userInterfaceStyle).toBe('light');
     expect(expo.primaryColor).toBe('#0F766E');
     expect(expo.backgroundColor).toBe('#FFFFFF');
-    expect(expo.android.package).toBe('com.khetan.canteenstore');
+    expect(expo.android.package).toBe('com.khetan.canteenstore.v2');
     expect(expo.android.versionCode).toBeGreaterThanOrEqual(1);
-    expect(expo.ios.bundleIdentifier).toBe('com.khetan.canteenstore');
+    expect(expo.ios.bundleIdentifier).toBe('com.khetan.canteenstore.v2');
 
     const assetPaths = [
       expo.icon,

@@ -8,8 +8,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
 
   return {
     ...config,
-    name: config.name ?? 'GLA Canteen',
-    slug: config.slug ?? 'gla-canteen',
+    name: config.name ?? 'GLA Canteen v2',
+    slug: config.slug ?? 'canteen-app-2',
     version: config.version ?? '5.0.3',
     android: {
       ...config.android,
